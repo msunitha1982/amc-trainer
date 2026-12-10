@@ -1,0 +1,144 @@
+[
+  {
+    "problem_id": "two-shed-locks",
+    "version": 1,
+    "family_id": "sum-and-difference-system",
+    "title": "Two shed locks",
+    "primary_topic": "algebra.systems",
+    "contests": ["10", "12"],
+    "difficulty": 1,
+    "statement": [
+      {"t": "text", "v": "Each of two garden sheds has a lock set to a positive integer. The sum of the two settings is 17, and the larger setting exceeds the smaller by 5. What is their product?"}
+    ],
+    "choices": [
+      {"id": "value-55", "latex": "55"},
+      {"id": "value-60", "latex": "60"},
+      {"id": "value-66", "latex": "66"},
+      {"id": "value-72", "latex": "72"},
+      {"id": "value-77", "latex": "77"}
+    ],
+    "origin": "original",
+    "authorship": "AMC Trainer starter draft",
+    "ai_assisted": true,
+    "development_only": true,
+    "correct_choice_id": "value-66",
+    "hints": [
+      [{"t": "text", "v": "Call the settings a and b, with a the larger one."}],
+      [{"t": "text", "v": "Add the equation for the sum to the equation for the difference. This eliminates the smaller setting."}]
+    ],
+    "solution": [
+      {"t": "text", "v": "Let "},
+      {"t": "math", "v": "a>b", "display": false},
+      {"t": "text", "v": " be the settings. Adding the equations for their sum and difference gives "},
+      {"t": "math", "v": "2a=17+5=22", "display": false},
+      {"t": "text", "v": ", so the settings are 11 and 6. Their product is 66."}
+    ]
+  },
+  {
+    "problem_id": "repeating-power",
+    "version": 1,
+    "family_id": "four-step-power-cycle",
+    "title": "A repeating power",
+    "primary_topic": "number_theory.modular",
+    "contests": ["10", "12"],
+    "difficulty": 3,
+    "statement": [
+      {"t": "text", "v": "What is the remainder when "},
+      {"t": "math", "v": "5^{2027}", "display": false},
+      {"t": "text", "v": " is divided by 13?"}
+    ],
+    "choices": [
+      {"id": "remainder-1", "latex": "1"},
+      {"id": "remainder-5", "latex": "5"},
+      {"id": "remainder-7", "latex": "7"},
+      {"id": "remainder-8", "latex": "8"},
+      {"id": "remainder-12", "latex": "12"}
+    ],
+    "origin": "original",
+    "authorship": "AMC Trainer starter draft",
+    "ai_assisted": true,
+    "development_only": true,
+    "correct_choice_id": "remainder-8",
+    "hints": [
+      [{"t": "text", "v": "Start by reducing the square of 5 modulo 13."}],
+      [{"t": "text", "v": "Use the resulting four-step cycle to reduce the exponent."}]
+    ],
+    "solution": [
+      {"t": "text", "v": "Since "},
+      {"t": "math", "v": "5^2\\equiv -1\\pmod{13}", "display": false},
+      {"t": "text", "v": ", four factors of 5 multiply to 1 modulo 13. The exponent leaves 3 after grouping by fours, so the remainder is that of "},
+      {"t": "math", "v": "5^3\\equiv -5\\equiv 8\\pmod{13}", "display": false},
+      {"t": "text", "v": "."}
+    ]
+  },
+  {
+    "problem_id": "horizontal-transect",
+    "version": 1,
+    "family_id": "parallel-triangle-cross-section",
+    "title": "Measuring a cross section",
+    "primary_topic": "geometry.triangles",
+    "contests": ["10", "12"],
+    "difficulty": 2,
+    "statement": [
+      {"t": "text", "v": "A triangular plot on a coordinate map has vertices "},
+      {"t": "math", "v": "(0,0),\\ (12,0),\\ (3,8)", "display": false},
+      {"t": "text", "v": ". A horizontal survey line at "},
+      {"t": "math", "v": "y=6", "display": false},
+      {"t": "text", "v": " crosses the two slanted sides. How long is the part of the line inside the triangle?"}
+    ],
+    "choices": [
+      {"id": "length-2", "latex": "2"},
+      {"id": "length-3", "latex": "3"},
+      {"id": "length-4", "latex": "4"},
+      {"id": "length-6", "latex": "6"},
+      {"id": "length-9", "latex": "9"}
+    ],
+    "origin": "original",
+    "authorship": "AMC Trainer starter draft",
+    "ai_assisted": true,
+    "development_only": true,
+    "correct_choice_id": "length-3",
+    "hints": [
+      [{"t": "text", "v": "Look at the smaller triangle above the survey line."}],
+      [{"t": "text", "v": "The two bases are parallel, so their lengths are in the same ratio as their heights."}]
+    ],
+    "solution": [
+      {"t": "text", "v": "The triangle above the survey line is similar to the full triangle because their bases are parallel. Its height is 2 and the full height is 8, so its base is "},
+      {"t": "math", "v": "12\\cdot\\frac{2}{8}=3", "display": false},
+      {"t": "text", "v": "."}
+    ]
+  },
+  {
+    "problem_id": "limited-serial-numbers",
+    "version": 1,
+    "family_id": "digit-arrangements-with-place-constraints",
+    "title": "Serial numbers for the workshop",
+    "primary_topic": "counting.casework",
+    "contests": ["10", "12"],
+    "difficulty": 3,
+    "statement": [
+      {"t": "text", "v": "A workshop makes serial numbers by using each of the digits 0, 1, 2, 3, and 4 exactly once. How many five-digit serial numbers are even and less than 30,000?"}
+    ],
+    "choices": [
+      {"id": "count-18", "latex": "18"},
+      {"id": "count-24", "latex": "24"},
+      {"id": "count-30", "latex": "30"},
+      {"id": "count-36", "latex": "36"},
+      {"id": "count-48", "latex": "48"}
+    ],
+    "origin": "original",
+    "authorship": "AMC Trainer starter draft",
+    "ai_assisted": true,
+    "development_only": true,
+    "correct_choice_id": "count-30",
+    "hints": [
+      [{"t": "text", "v": "Choose the last digit first, since the number must be even."}],
+      [{"t": "text", "v": "For each last digit, count the eligible first digits. The first digit must be 1 or 2."}]
+    ],
+    "solution": [
+      {"t": "text", "v": "The first digit is 1 or 2. If the last digit is 0 or 4, either first digit works. If the last digit is 2, only 1 works. Each of these five pairs of first and last digits leaves three middle digits, which can be arranged in "},
+      {"t": "math", "v": "3!=6", "display": false},
+      {"t": "text", "v": " ways. There are 30 serial numbers."}
+    ]
+  }
+]
