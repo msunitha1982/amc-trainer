@@ -1,5 +1,6 @@
 import katex from 'katex'
 import { katexOptions } from '../../src/lib/katex.ts'
+import { parseOriginalProblemTitle } from '../../src/lib/originalProblemTitle.ts'
 import { ALL_TAGS } from '../../src/lib/taxonomy.ts'
 
 type DraftSegment = { t: 'text'; v: string } | { t: 'math'; v: string; display: boolean }
@@ -111,11 +112,18 @@ function validateDraft(value: unknown): Draft {
   const hints = row.hints === undefined ? [] : row.hints
   if (!Array.isArray(hints) || hints.length > 3) throw new Error('hints must be an array of up to three hints')
 
+  const title = string(row.title, 'title', 100)
+  const titleParts = parseOriginalProblemTitle(title)
+  const inferredId = titleParts
+    ? `${titleParts.division.toLowerCase().replaceAll(' ', '-')}-${titleParts.year}-contest-${titleParts.contestNumber}-problem-${titleParts.problemNumber}`
+    : undefined
+  const problemId = slug(row.problem_id === undefined ? inferredId : row.problem_id, 'problem_id')
+
   return {
-    problem_id: slug(row.problem_id, 'problem_id'),
+    problem_id: problemId,
     version: integer(row.version, 'version', 2147483647),
-    family_id: slug(row.family_id, 'family_id'),
-    title: string(row.title, 'title', 100),
+    family_id: slug(row.family_id === undefined && titleParts ? problemId : row.family_id, 'family_id'),
+    title,
     primary_topic: primaryTopic,
     contests: [...contests].sort(),
     difficulty: integer(row.difficulty, 'difficulty', 5),

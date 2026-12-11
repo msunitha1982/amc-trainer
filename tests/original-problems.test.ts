@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { validateOriginalProblems } from '../scripts/lib/original-problems.ts'
+import { displayOriginalProblemTitle, parseOriginalProblemTitle } from '../src/lib/originalProblemTitle.ts'
 
 const examples = JSON.parse(readFileSync(new URL('../supabase/seed/original-problems.json', import.meta.url), 'utf8'))
 
@@ -27,6 +28,44 @@ describe('original problem import', () => {
       'Row 2: hints must be an array of up to three hints',
       'Row 3: hint 1 must have 1 to 40 text or math segments',
     ])
+  })
+
+  it('parses structured contest titles and infers stable IDs', () => {
+    const title = 'Bronze_2017_Contest_2_Problem_2'
+    expect(parseOriginalProblemTitle(title)).toEqual({
+      division: 'Bronze', year: 2017, contestNumber: 2, problemNumber: 2,
+    })
+    expect(displayOriginalProblemTitle(title)).toBe('Bronze 2017 · Contest 2 · Problem 2')
+
+    const { drafts, errors } = validateOriginalProblems([{
+      ...examples[0], title, problem_id: undefined, family_id: undefined,
+    }])
+    expect(errors).toEqual([])
+    expect(drafts[0]).toMatchObject({
+      title, problem_id: 'bronze-2017-contest-2-problem-2', family_id: 'bronze-2017-contest-2-problem-2',
+    })
+  })
+
+  it('preserves explicit IDs and detects equivalent structured titles in one import', () => {
+    const first = examples[0]
+    const title = 'Senior_Bronze_2017_Contest_2_Problem_2'
+    const { drafts, errors } = validateOriginalProblems([
+      { ...first, title },
+      { ...first, title, problem_id: undefined, family_id: undefined },
+      { ...first, title: 'senior_bronze_2017_contest_02_problem_02', problem_id: undefined, family_id: undefined },
+    ])
+    expect(drafts[0]).toMatchObject({ problem_id: first.problem_id, family_id: first.family_id })
+    expect(drafts[1].problem_id).toBe('senior-bronze-2017-contest-2-problem-2')
+    expect(errors).toEqual(['Row 3: duplicate problem version senior-bronze-2017-contest-2-problem-2/1'])
+  })
+
+  it('leaves ordinary titles and invalid contest patterns as written', () => {
+    for (const title of [examples[0].title, 'Bronze_2017_Contest_0_Problem_2', 'Bronze_2017_Contest_2_Problem_2_Notes']) {
+      expect(parseOriginalProblemTitle(title)).toBeNull()
+      expect(displayOriginalProblemTitle(title)).toBe(title)
+    }
+    const { errors } = validateOriginalProblems([{ ...examples[0], problem_id: undefined }])
+    expect(errors).toEqual(['Row 1: problem_id must be nonempty text up to 80 characters'])
   })
 
   it('reports invalid rows and conflicting versions without hiding a valid revision', () => {

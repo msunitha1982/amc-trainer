@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { OriginalProblemDetail, OriginalProblemMetadata } from '../components/OriginalProblemDetail.tsx'
 import { OriginalPracticeFilters } from '../components/OriginalPracticeFilters.tsx'
 import { Button, ErrorNote, Spinner } from '../components/ui.tsx'
+import { displayOriginalProblemTitle } from '../lib/originalProblemTitle.ts'
 import { href, navigate } from '../lib/router.ts'
 import { supabase } from '../lib/supabase.ts'
 import {
@@ -85,7 +86,7 @@ export function ProblemBankPage({ id, query }: { id?: string; query: URLSearchPa
               {result.problems.slice(0, pageSize).map((problem) => (
                 <li key={problem.problem_id} className="py-4">
                   <a className="font-semibold text-ink hover:underline" href={href(originalPath('problems/' + encodeURIComponent(problem.problem_id), filters, page))}>
-                    {problem.title}
+                    {displayOriginalProblemTitle(problem.title)}
                   </a>
                   <OriginalProblemMetadata problem={problem} />
                 </li>

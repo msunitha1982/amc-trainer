@@ -31,6 +31,8 @@ Existing community features remain available outside the focused learning view. 
 
 Apply the Supabase migrations to a development project, then point Vite at it with the variables documented in the README. Use the [starter drafts](../supabase/seed/original-problems.json) as the JSON format reference. Each statement and solution is a series of text and math segments. Choices are KaTeX expressions. The importer accepts the subtopics from the existing taxonomy.
 
+Titles such as `Bronze_2017_Contest_2_Problem_2` display as **Bronze 2017 · Contest 2 · Problem 2**. With this format, you can omit `problem_id` and `family_id`. The importer generates `bronze-2017-contest-2-problem-2` and uses it as the default family. Supply the same explicit `family_id` for related variants.
+
 From the repository root, run a dry run:
 
 ```sh
