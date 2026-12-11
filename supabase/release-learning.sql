@@ -1,0 +1,55 @@
+\set ON_ERROR_STOP on
+-- Run from the repository root in one transaction, against the existing AMC Trainer database.
+select pg_advisory_xact_lock(hashtextextended('amc-trainer-learning-release', 0));
+
+do $$
+begin
+  if to_regprocedure('public.get_solutions(text)') is null
+      or to_regclass('private.solutions') is null
+      or to_regprocedure('public.submit_answer(text,text,text)') is null then
+    raise exception 'The hosted database is missing the existing AMC Trainer schema';
+  end if;
+end
+$$;
+
+select to_regclass('public.original_problem_versions') is null as apply_original_problems \gset
+\if :apply_original_problems
+\ir migrations/20261031000012_original_problems.sql
+\endif
+
+select to_regclass('private.original_problem_attempts') is null as apply_original_practice \gset
+\if :apply_original_practice
+\ir migrations/20261031000013_original_practice.sql
+\endif
+
+select to_regclass('private.original_problem_hint_progress') is null as apply_hints \gset
+\if :apply_hints
+\ir migrations/20261031000014_original_practice_limits_and_hints.sql
+\endif
+
+select to_regclass('private.original_practice_sessions') is null as apply_sessions \gset
+\if :apply_sessions
+\ir migrations/20261031000015_original_practice_sessions.sql
+\endif
+
+select to_regclass('private.archive_solution_reveals') is null as apply_archive_limits \gset
+\if :apply_archive_limits
+\ir migrations/20261031000016_archive_practice_limits.sql
+\endif
+
+do $$
+begin
+  if to_regprocedure('public.get_original_hints(text,integer,integer)') is null
+      or to_regprocedure('public.submit_original_answer(text,integer,text,uuid,integer)') is null
+      or to_regprocedure('public.start_original_session(uuid,text,text)') is null
+      or to_regprocedure('public.advance_original_session(uuid,integer,text)') is null
+      or to_regprocedure('public.get_archive_practice(text)') is null
+      or not exists (
+        select 1 from pg_trigger
+        where tgrelid = 'public.attempts'::regclass and tgname = 'archive_attempt_limit' and tgenabled = 'O'
+      ) then
+    raise exception 'The learning release schema is incomplete';
+  end if;
+end
+$$;
+notify pgrst, 'reload schema';

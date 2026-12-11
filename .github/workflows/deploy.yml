@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      prepare_learning_database:
+        description: Prepare Supabase from the learning-release branch
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -43,8 +48,52 @@ jobs:
         with:
           path: dist
 
-  deploy:
+  learning-database:
     needs: check
+    if: >-
+      github.event_name != 'pull_request' &&
+      (github.ref == 'refs/heads/main' ||
+      (github.ref == 'refs/heads/learning-release' && inputs.prepare_learning_database))
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Apply and verify the learning schema
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          PGSSLMODE: require
+          PGCONNECT_TIMEOUT: '15'
+        run: |
+          python3 - <<'PY'
+          import os
+          import sys
+          from urllib.parse import parse_qs, unquote, urlsplit
+
+          value = os.environ.get("SUPABASE_DB_URL")
+          if not value:
+              sys.exit("Set the SUPABASE_DB_URL repository secret to the AMC Trainer Supabase database URL.")
+          try:
+              url = urlsplit(value)
+              project = "utbollibgwaroqnynial"
+              pooler = (url.hostname or "").endswith(".pooler.supabase.com")
+              user = unquote(url.username or "")
+              direct = url.hostname == "db." + project + ".supabase.co"
+              if url.scheme not in ("postgres", "postgresql") or not (direct or (pooler and user == "postgres." + project)):
+                  sys.exit("SUPABASE_DB_URL must target the AMC Trainer Supabase project.")
+              allowed_options = {"sslmode"}
+              options = parse_qs(url.query, keep_blank_values=True)
+              if options.keys() - allowed_options or options.get("sslmode", ["require"]) not in (
+                  ["require"], ["verify-ca"], ["verify-full"]
+              ):
+                  sys.exit("Use an encrypted Supabase connection URL without extra connection options.")
+          except ValueError:
+              sys.exit("SUPABASE_DB_URL must be a valid Supabase connection URL.")
+          PY
+          psql --no-psqlrc --single-transaction --dbname "$SUPABASE_DB_URL" --file supabase/release-learning.sql
+
+  deploy:
+    needs: [check, learning-database]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment:
