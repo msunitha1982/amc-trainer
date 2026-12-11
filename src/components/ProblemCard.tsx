@@ -24,8 +24,17 @@ interface Solution {
   s: Segment[]
 }
 
+interface ArchiveAttempt {
+  choice: Letter
+  correct: boolean
+  attempt_number: number
+  total: number
+  solution_revealed: boolean
+  solution_locked: boolean
+}
+
 /** Wiki solutions, fetched from the server only after the player has answered (they reveal the answer). */
-function Solutions({ meta }: { meta: ProblemMeta }) {
+function Solutions({ meta, onReveal }: { meta: ProblemMeta; onReveal: () => void }) {
   const [sols, setSols] = useState<Solution[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
@@ -33,12 +42,15 @@ function Solutions({ meta }: { meta: ProblemMeta }) {
     supabase.rpc('get_solutions', { p_problem_id: meta.id }).then(({ data, error: e }) => {
       if (!alive) return
       if (e) setError(errorMessage(e))
-      else setSols((data as Solution[]) ?? [])
+      else {
+        setSols((data as Solution[]) ?? [])
+        onReveal()
+      }
     })
     return () => {
       alive = false
     }
-  }, [meta.id])
+  }, [meta.id, onReveal])
   return (
     <section className="mt-10 border-t border-line pt-6" aria-label="Solutions">
       <div className="mb-2 flex items-baseline justify-between gap-4">
@@ -63,14 +75,20 @@ function Solutions({ meta }: { meta: ProblemMeta }) {
 const signed = (n: number) => `${n >= 0 ? '+' : '−'}${Math.abs(n).toFixed(1)}`
 
 export function ProblemCard({ meta, challengeId, onNext, onSkip, nextLabel = 'Next problem', onResult }: Props) {
-  const { progress, live, badges, ensureUser, recordResult, toggleBookmark } = useStore()
+  const { progress, live, badges, authReady, session, ensureUser, recordResult, toggleBookmark } = useStore()
   const [stmt, setStmt] = useState<Statement | null | undefined>(undefined)
   const [choice, setChoice] = useState<Letter | null>(null)
   const [busy, setBusy] = useState(false)
-  const [result, setResult] = useState<SubmitResult | null>(null)
+  const [submission, setSubmission] = useState<{ owner: string; result: SubmitResult } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [reportOpen, setReportOpen] = useState(false)
-  const [showSolutions, setShowSolutions] = useState(false)
+  const [showSolutionsFor, setShowSolutionsFor] = useState<string | null>(null)
+  const [attemptState, setAttemptState] = useState<{ owner: string; attempt: ArchiveAttempt | null } | null>(null)
+  const [lookupError, setLookupError] = useState(false)
+  const [reloadCount, setReloadCount] = useState(0)
+  const userId = session?.user.id
+  const showSolutions = !!userId && showSolutionsFor === userId
+  const result = submission?.owner === userId ? submission?.result : null
 
   useEffect(() => {
     // Callers key this component by problem id, so state starts fresh for each problem.
@@ -83,24 +101,64 @@ export function ProblemCard({ meta, challengeId, onNext, onSkip, nextLabel = 'Ne
     }
   }, [meta.id, meta.y])
 
-  const prior = progress.status[meta.id]
+  const readAttempt = useCallback(async (signal?: AbortSignal) => {
+    let request = supabase.rpc('get_archive_practice', { p_problem_id: meta.id })
+    if (signal) request = request.abortSignal(signal)
+    const { data, error } = await request
+    if (error) throw error
+    return data as ArchiveAttempt | null
+  }, [meta.id])
+
+  const rememberAttempt = useCallback((owner: string, attempt: ArchiveAttempt | null) => {
+    setAttemptState((previous) => previous?.owner === owner &&
+      ((previous.attempt?.total ?? 0) > (attempt?.total ?? 0) || previous.attempt?.solution_revealed)
+      ? previous : { owner, attempt })
+  }, [])
+
+  const markRevealed = useCallback(() => {
+    setAttemptState((previous) => previous?.owner === userId && previous?.attempt
+      ? { owner: previous.owner, attempt: { ...previous.attempt, solution_revealed: true, solution_locked: true } }
+      : previous)
+  }, [userId])
+
+  useEffect(() => {
+    if (!userId) return
+    const controller = new AbortController()
+    void readAttempt(controller.signal).then((attempt) => {
+      if (!controller.signal.aborted) rememberAttempt(userId, attempt)
+    }).catch(() => {
+      if (!controller.signal.aborted) setLookupError(true)
+    })
+    return () => controller.abort()
+  }, [readAttempt, reloadCount, rememberAttempt, userId])
+
+  const saved = attemptState?.owner === userId ? attemptState?.attempt : null
+  const ready = authReady && (!userId || attemptState?.owner === userId)
+  const closed = showSolutions || !!saved?.solution_locked || !!saved?.correct || (saved?.total ?? 0) >= 2
   const bookmarked = progress.bookmarks.has(meta.id)
 
   const submit = useCallback(async () => {
-    if (!choice || busy) return
+    if (!choice || busy || !ready || closed || choice === saved?.choice) return
     setBusy(true)
     setError(null)
     try {
-      await ensureUser()
+      const owner = await ensureUser()
       const { data, error: err } = await supabase.rpc('submit_answer', {
         p_problem_id: meta.id,
         p_choice: choice,
         ...(challengeId ? { p_challenge_id: challengeId } : {}),
       })
-      if (err) throw err
+      if (err) {
+        if (err.code === 'PT409') rememberAttempt(owner, await readAttempt())
+        throw err
+      }
       const r = data as SubmitResult
-      setResult(r)
-      if (!r.correct) setShowSolutions(true)
+      setSubmission({ owner, result: r })
+      const total = (saved?.total ?? 0) + 1
+      rememberAttempt(owner, {
+        choice, correct: r.correct, attempt_number: total, total, solution_revealed: false, solution_locked: false,
+      })
+      if (!r.correct) setChoice(null)
       recordResult(meta.id, r)
       onResult?.(r)
     } catch (e) {
@@ -108,7 +166,7 @@ export function ProblemCard({ meta, challengeId, onNext, onSkip, nextLabel = 'Ne
     } finally {
       setBusy(false)
     }
-  }, [choice, busy, ensureUser, meta.id, challengeId, recordResult, onResult])
+  }, [choice, busy, ready, closed, saved, ensureUser, meta.id, challengeId, readAttempt, recordResult, rememberAttempt, onResult])
 
   // Keyboard: A-E or 1-5 to choose, Enter to submit, N for next.
   useEffect(() => {
@@ -117,24 +175,28 @@ export function ProblemCard({ meta, challengeId, onNext, onSkip, nextLabel = 'Ne
       if (t.closest('input, textarea, select, [contenteditable]') || e.metaKey || e.ctrlKey || e.altKey) return
       const k = e.key.toUpperCase()
       const idx = LETTERS.indexOf(k as Letter) >= 0 ? LETTERS.indexOf(k as Letter) : '12345'.indexOf(k)
-      if (idx >= 0 && !result?.correct) {
+      if (idx >= 0 && !closed && !busy && ready) {
         setChoice(LETTERS[idx])
-        if (result) setResult(null)
-      } else if (e.key === 'Enter' && choice && !result) {
+      } else if (e.key === 'Enter' && choice && !closed && !t.closest('button, a')) {
         e.preventDefault()
         void submit()
-      } else if (k === 'N' && result && onNext) {
+      } else if (k === 'N' && saved && onNext && !busy) {
         onNext()
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [choice, result, submit, onNext])
+  }, [busy, choice, closed, ready, saved, submit, onNext])
 
   const rating = ratingOf(meta, live)
   const stats = live[meta.id]
   const badgeName = (id: string) => badges.find((b) => b.id === id)?.name ?? id
   const [first, ...also] = meta.tests
+  const feedback = saved?.correct
+    ? saved.attempt_number === 1 ? 'Correct on your first try.' : saved.attempt_number === 2 ? 'Correct on your second try.' : 'Correct.'
+    : saved?.solution_revealed ? 'Solution revealed. This question is closed.'
+      : showSolutions || saved?.solution_locked ? 'This question is closed.'
+      : closed ? 'Both tries used.' : 'Incorrect. One try left.'
 
   return (
     <article>
@@ -186,12 +248,6 @@ export function ProblemCard({ meta, challengeId, onNext, onSkip, nextLabel = 'Ne
         </div>
       </header>
 
-      {prior && !result && (
-        <p className="mt-4 text-sm text-ink-3">
-          You {prior === 'solved' ? 'solved' : 'missed'} this before. Answers now are practice and don't change your rating.
-        </p>
-      )}
-
       <div className="mt-6">
         {stmt === undefined && !error && <Spinner label="Loading problem" />}
         {stmt === null && <ErrorNote>This problem's text is missing from the data files.</ErrorNote>}
@@ -199,26 +255,23 @@ export function ProblemCard({ meta, challengeId, onNext, onSkip, nextLabel = 'Ne
       </div>
 
       {stmt && (
-        <fieldset className="mt-6" disabled={busy || !!result?.correct}>
+        <fieldset className="mt-6" disabled={busy || closed || !ready}>
           <legend className="sr-only">Answer choices</legend>
           {/* Equal heights, widths sized to each answer. */}
           <div className="flex flex-wrap items-stretch gap-2.5">
             {LETTERS.map((L, i) => {
-              const selected = choice === L
-              const graded = result && selected
+              const selected = (choice ?? saved?.choice) === L
+              const graded = saved?.choice === L
               return (
                 <button
                   key={L}
                   type="button"
-                  onClick={() => {
-                    setChoice(L)
-                    if (result && !result.correct) setResult(null)
-                  }}
+                  onClick={() => setChoice(L)}
                   aria-pressed={selected}
                   className={cx(
                     'flex min-h-14 min-w-20 items-center gap-3 rounded-md border px-4 py-2 text-left transition-colors',
-                    graded && result.correct && 'border-good bg-good-soft text-good',
-                    graded && !result.correct && 'border-bad bg-bad-soft text-bad',
+                    graded && saved.correct && 'border-good bg-good-soft text-good',
+                    graded && !saved.correct && 'border-bad bg-bad-soft text-bad',
                     !graded && selected && 'border-accent bg-accent text-accent-ink',
                     !graded && !selected && 'border-line-2 bg-raised hover:border-accent',
                   )}
@@ -233,47 +286,52 @@ export function ProblemCard({ meta, challengeId, onNext, onSkip, nextLabel = 'Ne
       )}
 
       {error && <div className="mt-4"><ErrorNote>{error}</ErrorNote></div>}
+      {!ready && lookupError && (
+        <div className="mt-4 space-y-3">
+          <ErrorNote>Could not load your saved answer.</ErrorNote>
+          <Button variant="secondary" onClick={() => { setLookupError(false); setReloadCount((count) => count + 1) }}>Try again</Button>
+        </div>
+      )}
 
-      {result && (
+      {saved && (
         <div role="status" className="mt-5">
-          <p className={cx('font-semibold', result.correct ? 'text-good' : 'text-bad')}>
-            {result.correct ? 'Correct.' : 'Not quite.'}{' '}
-            {result.rated ? (
+          <p className={cx('font-semibold', saved.correct ? 'text-good' : 'text-bad')}>
+            {feedback}{' '}
+            {result?.rated && (
               <span className="font-normal text-ink-2">
                 Rating {signed(result.rating_delta)} to <span className="tabular-nums">{Math.round(result.rating)}</span>.
               </span>
-            ) : (
-              <span className="font-normal text-ink-2">Practice answer, rating unchanged.</span>
             )}
           </p>
-          <p className="mt-1 text-sm text-ink-2">
-            {result.daily_credit && <>Daily problem done, daily streak {result.daily_streak}. </>}
-            {!result.correct && 'Choose another answer to try again. '}
-            {result.new_badges.length > 0 && <>New badge: {result.new_badges.map(badgeName).join(', ')}.</>}
-          </p>
+          {result && (result.daily_credit || result.new_badges.length > 0) && (
+            <p className="mt-1 text-sm text-ink-2">
+              {result.daily_credit && <>Daily problem done, daily streak {result.daily_streak}. </>}
+              {result.new_badges.length > 0 && <>New badge: {result.new_badges.map(badgeName).join(', ')}.</>}
+            </p>
+          )}
         </div>
       )}
 
       <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3">
-        {!result?.correct && (
-          <Button onClick={submit} disabled={!choice || busy || !stmt}>
+        {!closed && (
+          <Button onClick={submit} disabled={!ready || !choice || busy || !stmt || choice === saved?.choice}>
             {busy ? 'Checking' : 'Submit'}
           </Button>
         )}
-        {result && onNext && <Button onClick={onNext}>{nextLabel}</Button>}
-        {onSkip && !result?.correct && (
+        {saved && onNext && <Button onClick={onNext} disabled={busy}>{nextLabel}</Button>}
+        {onSkip && !saved && (
           <button type="button" onClick={onSkip} className="text-sm text-ink-2 hover:text-ink">
             Skip
           </button>
         )}
-        {(result || prior) && !showSolutions && (
-          <button type="button" onClick={() => setShowSolutions(true)} className={cx('text-sm', linkCls)}>
-            Show solutions
+        {saved && !showSolutions && (
+          <button type="button" disabled={busy} onClick={() => setShowSolutionsFor(userId ?? null)} className={cx('text-sm', linkCls)}>
+            {saved.solution_revealed ? 'View solutions' : 'Reveal solutions'}
           </button>
         )}
       </div>
 
-      {showSolutions && <Solutions meta={meta} />}
+      {showSolutions && <Solutions meta={meta} onReveal={markRevealed} />}
     </article>
   )
 }

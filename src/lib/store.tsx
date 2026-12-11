@@ -123,8 +123,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const recordResult = useCallback((problemId: string, r: SubmitResult) => {
-    if (r.rated) {
+    if (r.rated || r.correct) {
       setProgress((p) => ({ ...p, status: { ...p.status, [problemId]: r.correct ? 'solved' : 'missed' } }))
+    }
+    if (r.rated) {
       setLive((l) => {
         const cur = l[problemId] ?? [r.problem_rating, 0, 0]
         return { ...l, [problemId]: [Math.round(r.problem_rating), cur[1] + 1, cur[2] + (r.correct ? 1 : 0)] }
