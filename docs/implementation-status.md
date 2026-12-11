@@ -1,0 +1,94 @@
+# AMC Trainer implementation status
+
+## Repository baseline
+
+The app uses React, Vite, hash routing, and KaTeX. The existing archive bundles problem metadata and statements. Supabase manages authentication, grades from a private answer table, and provides solutions after an answer. Practice already supports filtering, remembered problem selection, keyboard controls, and Glicko ratings. Accounts, profiles, leaderboards, and asynchronous challenges are also present.
+
+The archive README describes its AoPS source and attribution. Permissions for reuse of the archive in the expanded product remain to be established. The new bank accepts original content and has an independent publication workflow.
+
+## Learning-first plan
+
+The product specification guides the long-term roadmap. The current priority is an AMC-focused learning loop built on the existing React, KaTeX, Supabase, and taxonomy code. The Cloud proxy returned HTTP 403 for the official AoPS material, and the shared browser could not load its access requirements. The workflow audit therefore uses the supplied specification and its descriptions of topic focus, difficulty preferences, mastery, and review. Direct comparison with the live Alcumus workflow is still pending. [Alcumus handbook](https://artofproblemsolving.com/school/handbook/current/alcumus) · [AoPS adaptive learning article](https://classic.artofproblemsolving.com/blog/articles/alcumus-a-peek-under-the-hood-of-our-adaptive-learning-tool)
+
+| Order | Existing behavior | Next deliverable and acceptance check |
+| --- | --- | --- |
+| 1. Practice | The archive has one-question presentation, math rendering, and Glicko recommendations. The original bank has published versions and server-graded attempts. | Finish the original learning loop with a two-try cap, explicit solution lock, progressive hints, selectable AMC track and topic, and a session that resumes after reload. Verify with two learner identities, repeated requests, and a browser flow. |
+| 2. Curriculum and goals | The shared taxonomy contains subjects and subtopics. Filtering gives students a starting focus. | Add a Topics screen and prerequisite graph. Offer a selected topic, a structured path, or a recommendation. Test graph cycles, contest eligibility, and the ability to override suggestions. |
+| 3. Adaptive selection and mastery | The archive has global and major-topic Glicko ratings. The original bank has editorial difficulty bands and first-answer history. | Add per-skill ability updates from eligible first attempts. Choose from unseen authorized questions using the selected challenge preference. Show readiness, evidence, and mastery milestones. Test bounds, exactly-once updates, sparse content, and difficulty movement in simulation. |
+| 4. History, review, and progression | Profile pages show archive ratings and activity. Original sessions now retain attempts and outcomes. | Add private history, a mistake notebook, spaced review, and recommendations that use mastery and prerequisites. Test review scheduling, distinct-family transfer, and agreement between progress totals and source attempts. |
+| 5. Extended content and exam training | The original-content operator workflow and archive metadata are available. | Grow the human-reviewed original bank, record permissions for additional content, and add mock exams with server-owned deadlines and validated scoring. |
+
+Existing community features remain available outside the focused learning view. Multiplayer, social expansion, and cosmetic progression follow the learning milestones.
+
+## M1 first slice — original content
+
+- The Problem Bank lists one published version per original problem. Readers can filter by AMC track, page through results, and open a problem directly. Each version has a stable problem and family ID, primary topic, five ordered choices with stable IDs, and an editorial difficulty from 1 to 5.
+- The JSON importer validates a whole file, reports errors by row, and can generate a transaction that stages drafts and private answer records. The transaction rolls back on a duplicate ID and version.
+- A database operator publishes a specific draft after editorial review. Publication records the reviewer, authorization evidence, and time. Publishing a newer version retires the prior version. Submit corrections as new drafts to preserve the history.
+- Learner roles can read only the public fields of published versions. Answers, solutions, and editorial provenance are held in a private table. The repository's four AI-assisted examples are development fixtures because their keys are visible in the source tree. Keep release drafts in private storage.
+
+### Work with drafts
+
+Apply the Supabase migrations to a development project, then point Vite at it with the variables documented in the README. Use the [starter drafts](../supabase/seed/original-problems.json) as the JSON format reference. Each statement and solution is a series of text and math segments. Choices are KaTeX expressions. The importer accepts the subtopics from the existing taxonomy.
+
+From the repository root, run a dry run:
+
+```sh
+npx tsx scripts/import-original-problems.ts supabase/seed/original-problems.json
+```
+
+To stage the validated drafts, use an operator connection in a development database. Treat the generated SQL as private because it contains answer and solution data.
+
+```sh
+(
+  set -e
+  umask 077
+  draft_sql=$(mktemp)
+  trap 'rm -f "$draft_sql"' EXIT
+  npx tsx scripts/import-original-problems.ts supabase/seed/original-problems.json --sql > "$draft_sql"
+  psql "$SUPABASE_DB_URL" -X -f "$draft_sql"
+)
+```
+
+Review mathematical correctness, ambiguity, originality, difficulty, and the authorization to publish. A database operator can publish a reviewed draft with the following function. Substitute the real reviewer identity and authorization record. The last argument explicitly permits a development fixture. Supply it only in a development database and omit it for release drafts.
+
+```sql
+select private.publish_original_problem(
+  'two-shed-locks', 1, 'editor-id', 'local testing', true
+);
+```
+
+### Verification
+
+Lint, the production build with TypeScript checking, and all 51 Vitest tests passed. Disposable PostgreSQL checks covered draft visibility, publishing permissions, version replacement, and whole-file rollback. Chromium used a local read adapter backed by that database to check filtering, pagination, math, reload, and a 375 px viewport. Hosted Supabase deployment is pending.
+
+## M2 practice sessions and two-try grading
+
+- Signed-in learners and guests can submit choices from the Problem Bank. Supabase grades the choice against the exact published problem version and saves private attempt history independently of archive ratings.
+- Reloading restores the latest attempt for the active account and version. Retransmitting the same submission or submitting from a stale tab does not add an extra attempt.
+- Each question allows two tries. A correct first answer, the second answer, or an explicit solution reveal closes the question. Database checks enforce the same limits across tabs and after reload.
+- The original bank can offer up to three editorial hints between the two tries. Hints are fetched individually in order. A correct second try can record hint use separately.
+- **Learn** starts a session of up to five unseen published original problems filtered by AMC track and subtopic. Supabase persists the frozen question versions, skips, current position, and final totals. The summary distinguishes solves on each try, misses, skips, and unfinished questions.
+- Archive questions use the same two-try cap and record solution access through their existing solution endpoint. Historical misses with a stored solution are conservatively locked because the old interface automatically opened solutions after a miss.
+
+Run the SQL regression suites as the database operator against a disposable migrated development database. The suites roll back their fixtures.
+
+```sh
+psql "$SUPABASE_DB_URL" -X -f tests/original-practice.sql
+psql "$SUPABASE_DB_URL" -X -f tests/archive-practice.sql
+```
+
+All 52 Vitest tests, lint, and the production build passed. The SQL suites passed against disposable PostgreSQL with Supabase role and identity fixtures, including a backfill check for historical archive reveals. Chromium used a local auth and RPC adapter to verify guest sessions, topic filters, hints, skips, resume, summaries, and the two-try and reveal rules in both practice flows. Hosted Supabase deployment is pending.
+
+### Remaining roadmap
+
+| Milestone | Current status and direction |
+| --- | --- |
+| M0 Audit | Baseline above. Existing tests cover parsing, filters, and Glicko math. |
+| M1 Core content | Original catalog, version storage, draft importer, and operator publication are implemented. An editorial UI and prerequisite graph remain. |
+| M2 Practice | Original topic sessions, progress resumption, skip, summaries, progressive hints, and the two-try rule are implemented. Hosted validation and a human-reviewed release bank remain. |
+| M3 Adaptation | Existing Glicko recommendations and profile stats are available. Add independent skill evidence, explainable selection, mastery, and scheduled review. |
+| M4 Contest training | Add exam attempts, deadlines, blank scoring, and reports using approved content. |
+| M5 Progression | Extend existing badges with server-owned XP, titles, and ownership checks. |
+| M6 Friends | Extend existing follows and challenges with mutual consent, blocking, and privacy controls. |
+| M7–M9 Arena | Start with private rooms and reconnect-safe casual matches after the learning and privacy foundations are ready. Ranked and additional formats follow later. |

@@ -9,13 +9,15 @@ import { ChallengesPage } from './pages/ChallengesPage.tsx'
 import { DailyPage } from './pages/DailyPage.tsx'
 import { FriendsPage } from './pages/FriendsPage.tsx'
 import { LeaderboardPage } from './pages/LeaderboardPage.tsx'
+import { OriginalPracticePage } from './pages/OriginalPracticePage.tsx'
 import { PracticePage } from './pages/PracticePage.tsx'
+import { ProblemBankPage } from './pages/ProblemBankPage.tsx'
 import { ProblemPage } from './pages/ProblemPage.tsx'
 import { ProfilePage } from './pages/ProfilePage.tsx'
 
 const TITLES: Record<string, string> = {
   practice: 'Practice', daily: 'Daily problem', challenges: 'Challenges', c: 'Challenge', leaderboard: 'Leaderboards',
-  friends: 'Friends', account: 'Account', about: 'About', u: 'Profile', p: 'Problem',
+  friends: 'Friends', account: 'Account', about: 'About', u: 'Profile', p: 'Problem', problems: 'Problem Bank', learn: 'Original practice',
 }
 
 export default function App() {
@@ -37,6 +39,8 @@ export default function App() {
     case 'about': body = <AboutPage />; break
     case 'u': body = arg ? <ProfilePage username={arg} /> : <AccountPage route={route} />; break
     case 'p': body = arg ? <ProblemPage id={arg} /> : <PracticePage route={route} />; break
+    case 'learn': body = <OriginalPracticePage key={route.query.toString()} query={route.query} />; break
+    case 'problems': body = <ProblemBankPage key={JSON.stringify([arg, route.query.toString()])} id={arg} query={route.query} />; break
     default: body = <PracticePage route={route} />
   }
   return <Layout active={page === 'c' ? 'challenges' : page}>{body}</Layout>

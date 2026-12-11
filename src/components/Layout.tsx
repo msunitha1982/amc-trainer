@@ -7,6 +7,8 @@ import { Avatar, cx } from './ui.tsx'
 
 const NAV = [
   ['practice', 'Practice'],
+  ['learn', 'Learn'],
+  ['problems', 'Problem Bank'],
   ['daily', 'Daily'],
   ['challenges', 'Challenges'],
   ['leaderboard', 'Leaderboard'],
@@ -40,6 +42,7 @@ function ThemeToggle() {
 export function Layout({ active, children }: { active: string; children: ReactNode }) {
   const { profile, session } = useStore()
   const [menu, setMenu] = useState(false)
+  const links = active === 'learn' ? NAV.slice(0, 3) : NAV
   const navLink = (k: string, label: string, extra?: string) => (
     <a
       key={k}
@@ -65,8 +68,8 @@ export function Layout({ active, children }: { active: string; children: ReactNo
           <a href={href('practice')} className="font-semibold tracking-tight">
             {APP_NAME}
           </a>
-          <nav aria-label="Main" className="hidden gap-6 md:flex">
-            {NAV.map(([k, label]) => navLink(k, label))}
+          <nav aria-label="Main" className="hidden gap-6 lg:flex">
+            {links.map(([k, label]) => navLink(k, label))}
           </nav>
           <div className="ml-auto flex items-center gap-5">
             {profile && (
@@ -80,14 +83,14 @@ export function Layout({ active, children }: { active: string; children: ReactNo
               {!session ? 'Sign in' : session.user.is_anonymous ? 'Save progress' : 'Account'}
             </a>
             <ThemeToggle />
-            <button type="button" className="text-sm text-ink-2 md:hidden" aria-expanded={menu} aria-controls="mobile-nav" onClick={() => setMenu((m) => !m)}>
+            <button type="button" className="text-sm text-ink-2 lg:hidden" aria-expanded={menu} aria-controls="mobile-nav" onClick={() => setMenu((m) => !m)}>
               Menu
             </button>
           </div>
         </div>
         {menu && (
-          <nav id="mobile-nav" aria-label="Main" className="flex flex-col gap-3 border-t border-line px-4 py-4 md:hidden">
-            {NAV.map(([k, label]) => navLink(k, label))}
+          <nav id="mobile-nav" aria-label="Main" className="flex flex-col gap-3 border-t border-line px-4 py-4 lg:hidden">
+            {links.map(([k, label]) => navLink(k, label))}
           </nav>
         )}
       </header>

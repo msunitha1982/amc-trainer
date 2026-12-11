@@ -10,7 +10,7 @@ It runs entirely on free tiers: a static React app on GitHub Pages, and Supabase
 
 ## Features
 
-- **Solve loop.** Pick a choice, submit, get instant feedback. On a correct answer you get a link to the wiki solutions and a "Next problem" button. Every problem has skip, bookmark, and "report wrong tag/answer" (which opens a prefilled GitHub issue). Keyboard: A–E or 1–5, Enter, N.
+- **Solve loop.** Pick a choice and get immediate feedback. Each archive question allows two tries, with separate feedback for a first- or second-try solve. Revealing the worked solution closes the question. Use skip, bookmark, or report as needed. Keyboard shortcuts are A–E or 1–5, Enter, and N.
 - **Instant filters** (collapsible, below the problem): contest (10/12/both), years, topics and subtopics, difficulty band, problem number, status (unsolved/solved/missed/bookmarked), and order (random, in order, or matched to your rating). The problem on screen is remembered, so reloading or leaving and coming back doesn't reroll it; only Skip, Next, or a filter change that excludes it moves on.
 - **Ratings.** One rated attempt per problem; wrong answers cost rating. All rating math runs in the database.
 - **Profile.** Activity heatmap, current and longest streaks, rating graph, per-topic ratings with a "practice my weakest topic" shortcut, stats and badges.
@@ -29,6 +29,10 @@ npm run lint && npx tsc -b && npm run build
 ```
 
 The app talks to the hosted Supabase project in `src/config.ts`. To point at another project, set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` (see *Database* below).
+
+## Original Problem Bank
+
+Open **Learn** for a saved practice session, or use **Problem Bank** to browse original questions by AMC track and topic. You get up to two tries per question. Revealing the worked solution closes the question. Sessions record first-try and second-try solves separately and include misses and skips. For setup and editorial publication, see [Implementation status](docs/implementation-status.md).
 
 ## Rename the app
 
