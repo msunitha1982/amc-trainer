@@ -70,9 +70,13 @@ jobs:
           import sys
           from urllib.parse import parse_qs, unquote, urlsplit
 
+          def fail(message):
+              print("::error title=Learning database configuration::" + message, flush=True)
+              sys.exit(1)
+
           value = os.environ.get("SUPABASE_DB_URL")
           if not value:
-              sys.exit("Set the SUPABASE_DB_URL repository secret to the AMC Trainer Supabase database URL.")
+              fail("Set the SUPABASE_DB_URL repository secret to the AMC Trainer Supabase database URL.")
           try:
               url = urlsplit(value)
               project = "utbollibgwaroqnynial"
@@ -80,17 +84,20 @@ jobs:
               user = unquote(url.username or "")
               direct = url.hostname == "db." + project + ".supabase.co"
               if url.scheme not in ("postgres", "postgresql") or not (direct or (pooler and user == "postgres." + project)):
-                  sys.exit("SUPABASE_DB_URL must target the AMC Trainer Supabase project.")
+                  fail("SUPABASE_DB_URL must target the AMC Trainer Supabase project.")
               allowed_options = {"sslmode"}
               options = parse_qs(url.query, keep_blank_values=True)
               if options.keys() - allowed_options or options.get("sslmode", ["require"]) not in (
                   ["require"], ["verify-ca"], ["verify-full"]
               ):
-                  sys.exit("Use an encrypted Supabase connection URL without extra connection options.")
+                  fail("Use an encrypted Supabase connection URL without extra connection options.")
           except ValueError:
-              sys.exit("SUPABASE_DB_URL must be a valid Supabase connection URL.")
+              fail("SUPABASE_DB_URL must be a valid Supabase connection URL.")
           PY
-          psql --no-psqlrc --single-transaction --dbname "$SUPABASE_DB_URL" --file supabase/release-learning.sql
+          if ! psql --no-psqlrc --single-transaction --dbname "$SUPABASE_DB_URL" --file supabase/release-learning.sql; then
+            echo "::error title=Learning database migration::The database connection or migration failed. See the Apply and verify the learning schema log."
+            exit 1
+          fi
 
   deploy:
     needs: [check, learning-database]
