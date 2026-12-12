@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { FilterPanel } from '../components/FilterPanel.tsx'
 import { ProblemCard } from '../components/ProblemCard.tsx'
-import { Button, linkCls, Spinner } from '../components/ui.tsx'
+import { Button, Spinner } from '../components/ui.tsx'
 import { applyFilters, pickNext, type Filters } from '../lib/filters.ts'
-import { href, navigate, type Route } from '../lib/router.ts'
+import { navigate, type Route } from '../lib/router.ts'
 import { useStore } from '../lib/store.tsx'
 import { MAJOR_TOPICS, type MajorTopic } from '../lib/taxonomy.ts'
 import type { ProblemMeta } from '../lib/types.ts'
@@ -86,9 +86,7 @@ export function PracticePage({ route }: { route: Route }) {
 
   if (dataError) return <p className="text-bad">Couldn't load problems: {dataError}</p>
   if (!authReady || !problems.length) return <Spinner label="Loading practice" />
-  if (route.query.get('settings') === '1') {
-    return <PracticeSettings filters={filters} onApply={(next) => { setFilters(next); navigate('practice') }} />
-  }
+  const openSettings = route.query.get('settings') === '1'
 
   return (
     <div className="mx-auto max-w-2xl">
@@ -106,7 +104,7 @@ export function PracticePage({ route }: { route: Route }) {
       ) : (
         <div className="py-10">
           <h2 className="text-lg font-semibold">No problems match these filters</h2>
-          <a className={linkCls + ' mt-2 inline-block text-sm'} href={href('practice?settings=1')}>Change practice settings</a>
+          <p className="mt-2 text-sm text-ink-2">Change the practice settings below.</p>
           {skipped.size > 0 && (
             <div className="mt-4">
               <Button variant="secondary" onClick={() => { const s = new Set<string>(); setSkipped(s); next(s) }}>
@@ -116,20 +114,34 @@ export function PracticePage({ route }: { route: Route }) {
           )}
         </div>
       )}
+      <PracticeSettings key={String(openSettings)} filters={filters} initiallyOpen={openSettings} onApply={setFilters} />
     </div>
   )
 }
 
-function PracticeSettings({ filters, onApply }: { filters: Filters; onApply: (next: Filters) => void }) {
+function PracticeSettings({ filters, initiallyOpen, onApply }: {
+  filters: Filters
+  initiallyOpen: boolean
+  onApply: (next: Filters) => void
+}) {
   const [draft, setDraft] = useState(filters)
+  const panel = useRef<HTMLDetailsElement>(null)
+  const summary = useRef<HTMLElement>(null)
   return (
-    <section className="mx-auto max-w-2xl">
-      <h1 className="mb-4 text-xl font-semibold">Practice settings</h1>
-      <FilterPanel filters={draft} onChange={setDraft} />
-      <div className="mt-6 flex items-center gap-4">
-        <Button onClick={() => onApply(draft)}>Apply settings</Button>
-        <a href={href('practice')} className={linkCls + ' text-sm'}>Cancel</a>
+    <details ref={panel} open={initiallyOpen} onToggle={(event) => {
+      if (event.currentTarget.open) setDraft(filters)
+    }} className="mt-3 border-t border-line pt-3 text-sm text-ink-2">
+      <summary ref={summary} className="w-fit cursor-pointer py-2 hover:text-ink">Practice settings</summary>
+      <div className="mt-4">
+        <FilterPanel filters={draft} onChange={setDraft} />
+        <div className="mt-6">
+          <Button onClick={() => {
+            if (panel.current) panel.current.open = false
+            summary.current?.focus()
+            onApply(draft)
+          }}>Apply settings</Button>
+        </div>
       </div>
-    </section>
+    </details>
   )
 }

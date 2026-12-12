@@ -50,6 +50,6 @@ export default function App() {
     case 'problems': body = <ProblemBankPage key={JSON.stringify([arg, route.query.toString()])} id={arg} query={route.query} />; break
     default: body = <PracticePage route={route} />
   }
-  const active = settings ? 'practice?settings=1' : original || page === 'p' ? 'practice' : page === 'c' ? 'challenges' : page
+  const active = original || page === 'p' ? 'practice' : page === 'c' ? 'challenges' : page
   return <Layout active={active}>{body}</Layout>
 }
