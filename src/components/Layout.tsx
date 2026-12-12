@@ -71,12 +71,12 @@ export function Layout({ active, children }: { active: string; children: ReactNo
         Skip to content
       </a>
       <header className="border-b border-line">
-        <div className="mx-auto grid min-h-14 max-w-5xl grid-cols-[1fr_auto] items-center gap-x-2 px-3 sm:grid-cols-[auto_1fr_auto] sm:gap-x-6 sm:px-5">
+        <div className="grid min-h-14 grid-cols-[1fr_auto] items-center px-3 md:flex md:justify-between md:px-6 lg:px-10">
           <a href={href('practice')} onClick={closeMenu} className="font-semibold tracking-tight">{APP_NAME}</a>
-          <nav aria-label="Main" className="col-span-2 row-start-2 flex min-w-0 items-center justify-between gap-1 border-t border-line text-xs min-[360px]:text-sm sm:col-span-1 sm:row-start-1 sm:justify-start sm:gap-4 sm:border-0">
+          <nav aria-label="Main" className="col-span-2 row-start-2 flex min-w-0 items-center justify-between gap-1 border-t border-line text-xs min-[360px]:text-sm md:contents">
             {NAV.map(([path, label]) => navLink(path, label, 'flex min-h-11 items-center whitespace-nowrap underline-offset-4 aria-[current=page]:underline'))}
           </nav>
-          <div className="col-start-2 row-start-1 flex items-center justify-self-end sm:col-start-3">
+          <div className="col-start-2 row-start-1 flex items-center justify-self-end md:contents sm:col-start-3">
             <ThemeToggle />
             <details
               key={active}

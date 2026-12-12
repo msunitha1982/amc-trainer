@@ -83,7 +83,7 @@ function AttemptForm({ problemId, version, choices, sessionActions, saveProgress
   const [error, setError] = useState<string | null>(null)
   const [solution, setSolution] = useState<Solution | null>(null)
   const [hints, setHints] = useState<Segment[][]>([])
-  const solutionHeading = useRef<HTMLHeadingElement>(null)
+  const solutionHeading = useRef<HTMLElement>(null)
   const locked = !!saved && (saved.correct || saved.attempt_number >= 2 || saved.solution_revealed)
   const busyWithSession = !!busy || !!sessionActions?.loading
 
@@ -269,13 +269,13 @@ function AttemptForm({ problemId, version, choices, sessionActions, saveProgress
         </section>
       )}
       {solution && (
-        <section aria-labelledby="original-solution-heading" className="mt-7 border-t border-line pt-5">
-          <h2 id="original-solution-heading" ref={solutionHeading} tabIndex={-1} className="font-semibold">
+        <details open aria-labelledby="original-solution-heading" className="mt-6 border-t border-line pt-3">
+          <summary id="original-solution-heading" ref={solutionHeading} className="w-fit cursor-pointer py-2 font-semibold">
             Worked solution
-          </h2>
+          </summary>
           <p className="mt-1 text-sm text-ink-2">Correct answer: {correctLetter}</p>
           <SegmentsView segments={solution.statement} />
-        </section>
+        </details>
       )}
       {solution && next && <div className="mt-5">{next}</div>}
       {ticket && saved && <p className="mt-4"><PracticeSignIn quiet /></p>}

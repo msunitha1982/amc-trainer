@@ -56,9 +56,9 @@ function Solutions({ meta, ticket, onReveal }: { meta: ProblemMeta; ticket?: str
     }
   }, [meta.id, ticket, onReveal])
   return (
-    <section className="mt-10 border-t border-line pt-6" aria-label="Solutions">
+    <details open className="mt-6 border-t border-line pt-3" aria-label="Solutions">
+      <summary className="w-fit cursor-pointer py-2 font-semibold">Solutions</summary>
       <div className="mb-2 flex items-baseline justify-between gap-4">
-        <h3 className="font-semibold">Solutions</h3>
         <a href={meta.url} target="_blank" rel="noreferrer" className="text-sm text-ink-3 hover:text-ink">
           From the AoPS Wiki
         </a>
@@ -72,7 +72,7 @@ function Solutions({ meta, ticket, onReveal }: { meta: ProblemMeta; ticket?: str
           <SegmentsView segments={sol.s} />
         </div>
       ))}
-    </section>
+    </details>
   )
 }
 
