@@ -94,10 +94,41 @@ jobs:
           except ValueError:
               fail("SUPABASE_DB_URL must be a valid Supabase connection URL.")
           PY
-          if ! psql --no-psqlrc --single-transaction --dbname "$SUPABASE_DB_URL" --file supabase/release-learning.sql; then
-            echo "::error title=Learning database migration::The database connection or migration failed. See the Apply and verify the learning schema log."
-            exit 1
+          db_errors=$(mktemp)
+          trap 'rm -f "$db_errors"' EXIT
+          if psql --no-psqlrc --single-transaction --set=VERBOSITY=verbose --dbname "$SUPABASE_DB_URL" --file supabase/release-learning.sql 2>"$db_errors"; then
+            exit 0
           fi
+          python3 - "$db_errors" <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+
+          detail = Path(sys.argv[1]).read_text(errors="replace")
+          categories = [
+              (r"password authentication failed|sasl authentication failed|no password supplied", "Supabase rejected the database password."),
+              (r"tenant or user not found", "The Supabase pooler rejected the project or database user."),
+              (r"network is unreachable|connection timed out|could not translate host name|connection refused", "The runner could not reach the database. Check that the connection string uses the Session pooler."),
+              (r"invalid URI|invalid percent-encoded|missing .*=.* after|invalid connection option", "PostgreSQL could not parse the connection string."),
+              (r"does not support SSL|certificate|SSL error", "The encrypted database connection could not be established."),
+              (r"psql: command not found", "The GitHub runner could not find the PostgreSQL client."),
+              (r"The hosted database is missing the existing AMC Trainer schema", "The hosted database is missing the existing AMC Trainer schema."),
+              (r"The learning release schema is incomplete", "The expected learning schema is incomplete after migration."),
+          ]
+          message = next((label for pattern, label in categories if re.search(pattern, detail, re.IGNORECASE)), None)
+          if message is None:
+              location = re.search(
+                  r"psql:(supabase/(?:migrations/)?[a-z0-9_.-]+\.sql):([0-9]+):\s+(?:ERROR|FATAL):\s+([0-9A-Z]{5}):",
+                  detail,
+              )
+              if location:
+                  path, line, state = location.groups()
+                  message = f"PostgreSQL rejected {path} at line {line} (SQLSTATE {state})."
+              else:
+                  message = "The database connection or migration failed without a recognized diagnostic."
+          print("::error title=Learning database migration::" + message)
+          PY
+          exit 1
 
   deploy:
     needs: [check, learning-database]
