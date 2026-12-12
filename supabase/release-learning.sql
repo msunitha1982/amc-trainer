@@ -49,6 +49,11 @@ select to_regclass('private.unsaved_practice_tickets') is null as apply_unsaved_
 
 \ir migrations/20261031000019_require_practice_completion.sql
 
+select to_regclass('private.duels') is null as apply_live_challenges \gset
+\if :apply_live_challenges
+\ir migrations/20261031000020_live_challenges.sql
+\endif
+
 do $$
 begin
   if to_regprocedure('public.get_original_hints(text,integer,integer)') is null
@@ -58,6 +63,7 @@ begin
       or to_regprocedure('public.get_archive_practice(text)') is null
       or to_regprocedure('public.check_unsaved_answer(uuid,text,integer,text,integer)') is null
       or to_regprocedure('public.reveal_unsaved_solution(uuid,text,integer)') is null
+      or to_regprocedure('public.live_challenge(text,text,jsonb)') is null
       or (
         select count(*) from pg_trigger
         where tgfoid = to_regprocedure('private.require_verified_email_for_progress()')
