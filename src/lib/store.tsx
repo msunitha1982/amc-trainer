@@ -13,6 +13,7 @@ interface Store {
   session: Session | null
   authReady: boolean
   canSaveProgress: boolean
+  isAdmin: boolean | undefined
   profile: Profile | null
   progress: Progress
   live: LiveRatings
@@ -43,6 +44,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [dataError, setDataError] = useState<string | null>(null)
   const [session, setSession] = useState<Session | null>(null)
   const [authReady, setAuthReady] = useState(false)
+  const [adminCheck, setAdminCheck] = useState<{ id: string; allowed: boolean } | null>(null)
   const [profile, setProfile] = useState<Profile | null>(null)
   const [progress, setProgress] = useState<Progress>(EMPTY_PROGRESS)
   const [live, setLive] = useState<LiveRatings>({})
@@ -90,6 +92,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const userId = session?.user.id ?? null
   const canSaveProgress = hasVerifiedEmail(session?.user)
+  const isAdmin = canSaveProgress && userId ? (adminCheck?.id === userId ? adminCheck.allowed : undefined) : false
+
+  useEffect(() => {
+    if (!canSaveProgress || !userId) return
+    const controller = new AbortController()
+    supabase.rpc('is_admin').abortSignal(controller.signal).then(({ data }) => {
+      if (!controller.signal.aborted) setAdminCheck({ id: userId, allowed: data === true })
+    })
+    return () => controller.abort()
+  }, [canSaveProgress, userId])
 
   // Read the session at call time because sign-in and email verification can change it.
   const refreshProfile = useCallback(async () => {
@@ -149,7 +161,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const byId = useMemo(() => new Map(problems.map((p) => [p.id, p])), [problems])
 
   const value: Store = {
-    problems, byId, dataError, session, authReady, canSaveProgress, profile, progress, live, badges, filters, setFilters,
+    problems, byId, dataError, session, authReady, canSaveProgress, isAdmin, profile, progress, live, badges, filters, setFilters,
     ensureUser, refreshProfile, refreshProgress, recordResult, toggleBookmark,
   }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>

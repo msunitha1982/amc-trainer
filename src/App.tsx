@@ -4,6 +4,7 @@ import { APP_NAME } from './config.ts'
 import { useRoute } from './lib/router.ts'
 import { AboutPage } from './pages/AboutPage.tsx'
 import { AccountPage } from './pages/AccountPage.tsx'
+import { AdminPage } from './pages/AdminPage.tsx'
 import { ChallengePlayPage } from './pages/ChallengePlayPage.tsx'
 import { ChallengesPage } from './pages/ChallengesPage.tsx'
 import { DailyPage } from './pages/DailyPage.tsx'
@@ -17,6 +18,7 @@ import { ProblemPage } from './pages/ProblemPage.tsx'
 import { ProfilePage } from './pages/ProfilePage.tsx'
 
 const TITLES: Record<string, string> = {
+  admin: 'Admin',
   practice: 'Practice', daily: 'Daily problem', challenges: 'Challenges', c: 'Challenge', leaderboard: 'Leaderboards',
   friends: 'Friends', account: 'Account', about: 'About', u: 'Profile', p: 'Problem', problems: 'Problem Bank', learn: 'Practice',
 }
@@ -45,6 +47,7 @@ export default function App() {
     case 'leaderboard': body = <LeaderboardPage />; break
     case 'friends': body = <FriendsPage route={route} />; break
     case 'account': body = <AccountPage route={route} />; break
+    case 'admin': body = <AdminPage />; break
     case 'about': body = <AboutPage />; break
     case 'u': body = arg ? <ProfilePage username={arg} /> : <AccountPage route={route} />; break
     case 'p': body = arg ? <ProblemPage id={arg} /> : <PracticePage route={route} />; break

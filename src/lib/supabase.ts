@@ -27,9 +27,11 @@ export const avatarSrc = (path: string | null | undefined) =>
 
 /** Remove every file in the signed-in user's avatar folder except `keep`. */
 export async function clearAvatarFiles(userId: string, keep?: string) {
-  const { data } = await supabase.storage.from('avatars').list(userId, { limit: 100 })
+  const { data, error } = await supabase.storage.from('avatars').list(userId, { limit: 100 })
+  if (error) return error
   const paths = (data ?? []).map((f) => `${userId}/${f.name}`).filter((p) => p !== keep)
-  if (paths.length) await supabase.storage.from('avatars').remove(paths)
+  if (paths.length) return (await supabase.storage.from('avatars').remove(paths)).error
+  return null
 }
 
 /** Where email links should return: this exact site (must be in Supabase's Redirect URLs list). */

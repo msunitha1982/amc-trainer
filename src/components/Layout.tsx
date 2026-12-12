@@ -42,7 +42,7 @@ function ThemeToggle() {
 }
 
 export function Layout({ active, children }: { active: string; children: ReactNode }) {
-  const { profile, session } = useStore()
+  const { profile, session, isAdmin } = useStore()
   const menu = useRef<HTMLDetailsElement>(null)
   const menuButton = useRef<HTMLElement>(null)
   const closeMenu = () => { if (menu.current) menu.current.open = false }
@@ -95,6 +95,7 @@ export function Layout({ active, children }: { active: string; children: ReactNo
               <nav aria-label="Additional pages" className="absolute right-0 top-full w-48 rounded border border-line-2 bg-raised p-2 text-sm shadow-sm">
                 {navLink('account', session ? 'Account' : 'Sign in')}
                 {profile && navLink('u/' + encodeURIComponent(profile.username), 'Profile')}
+                {isAdmin && navLink('admin', 'Admin')}
                 <p className="mt-1 border-t border-line px-2 pt-2 text-xs font-medium text-ink-3">More</p>
                 {MORE.map(([path, label]) => navLink(path, label))}
               </nav>

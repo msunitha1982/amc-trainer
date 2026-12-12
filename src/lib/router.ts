@@ -36,5 +36,5 @@ export function accountHref(returnPath: string) {
 
 export function practiceReturnPath(value: string | null) {
   const page = value?.split(/[/?]/, 1)[0]
-  return value && ['practice', 'learn', 'p', 'daily', 'problems', 'c', 'challenges'].some((route) => route === page) ? value : 'practice'
+  return value && ['practice', 'learn', 'p', 'daily', 'problems', 'c', 'challenges', 'admin'].some((route) => route === page) ? value : 'practice'
 }

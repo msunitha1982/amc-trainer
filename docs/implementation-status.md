@@ -82,9 +82,17 @@ psql "$SUPABASE_DB_URL" -X -f tests/original-practice.sql
 psql "$SUPABASE_DB_URL" -X -f tests/archive-practice.sql
 psql "$SUPABASE_DB_URL" -X -f tests/email-progress.sql
 psql "$SUPABASE_DB_URL" -X -f tests/live-challenges.sql
+psql "$SUPABASE_DB_URL" -X -f tests/administration.sql
 ```
 
 All 55 Vitest tests, lint, and the production build passed. The SQL suites covered the release migration, verified-email requirements, ticket expiration, two-try and solution limits, and enforced question completion using disposable PostgreSQL. Chromium checked the top bar at widths from 320 to 1024 pixels, the theme switch, collapsible settings, guest archive and original problem solving, and verified progress across reloads. The Pages workflow applies the hosted Supabase migrations before publishing.
+
+## Administration
+
+- Menu → Admin opens the administration page for verified accounts with a private role tied to their Supabase Auth ID. The hosted release resolves the initial owner once. Only a database operator can assign roles. Re-registering the same email does not inherit access.
+- Administrators can preview an archive question and replace today's daily problem. The database checks the Eastern date, prior selection and answer key. Earned streak credit is preserved.
+- Account search accepts a username prefix or exact email and returns up to 25 profiles without exposing addresses. Removal requires a matching ID and username, protects administrators, and grants temporary storage cleanup access to the selected avatar folder. The database records admin actions in a private audit table.
+- Browser tests used disposable users and a local storage adapter. The SQL suite checks role enforcement, revoked access, daily changes, stale writes, protected accounts, avatar permissions and deletion retries.
 
 ## Live AMC challenges
 
