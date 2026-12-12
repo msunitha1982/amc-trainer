@@ -54,6 +54,12 @@ select to_regclass('private.duels') is null as apply_live_challenges \gset
 \ir migrations/20261031000020_live_challenges.sql
 \endif
 
+select to_regclass('private.app_admins') is null as apply_administration \gset
+\if :apply_administration
+\ir migrations/20261031000021_administration.sql
+\ir provision-owner.sql
+\endif
+
 do $$
 begin
   if to_regprocedure('public.get_original_hints(text,integer,integer)') is null
@@ -64,6 +70,10 @@ begin
       or to_regprocedure('public.check_unsaved_answer(uuid,text,integer,text,integer)') is null
       or to_regprocedure('public.reveal_unsaved_solution(uuid,text,integer)') is null
       or to_regprocedure('public.live_challenge(text,text,jsonb)') is null
+      or to_regprocedure('public.is_admin()') is null
+      or to_regprocedure('public.admin_accounts(text)') is null
+      or to_regprocedure('public.admin_change_daily(date,text,text)') is null
+      or to_regprocedure('public.admin_remove_account(uuid,text,boolean)') is null
       or (
         select count(*) from pg_trigger
         where tgfoid = to_regprocedure('private.require_verified_email_for_progress()')
