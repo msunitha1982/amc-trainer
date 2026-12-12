@@ -24,6 +24,12 @@ export function AboutPage() {
           is 2240) and its year, since older contests were easier: each year earlier is 6 points lower. It then moves as people answer it. Only your first answer to a problem is rated, and a wrong first answer costs rating.
         </p>
         <p className="mt-3 text-ink-2">Difficulty: Warm-up below 1100, Medium 1100–1499, Hard 1500–1899, Boss 1900 and up. Days roll over at midnight US Eastern.</p>
+        <p className="mt-3 text-ink-2">
+          Live challenges have a separate Elo rating starting at 1000. Solve 10 practice problems to unlock rated duels.
+          You gain more for beating a stronger opponent. Both players use a K-factor of 32 during either player’s first
+          10 rated games and 20 afterward. Two equally rated players gain and lose 16 points in a provisional duel,
+          or 10 afterward. Draws count as half a win.
+        </p>
       </Section>
       <Section title="Source code">
         <p className="text-ink-2"><a className={linkCls} href={REPO_URL} target="_blank" rel="noreferrer">{REPO_URL.replace('https://', '')}</a></p>

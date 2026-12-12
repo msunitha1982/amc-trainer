@@ -162,6 +162,8 @@ returns jsonb language sql stable set search_path = '' as $$
       then game.questions[game.round_no] end,
     'winner', (select username from public.profiles where id = game.winner), 'rated', game.rated,
     'choice', (select choice from private.duel_answers where player = me and code = game.code and round_no = game.round_no),
+    'previous', (select jsonb_build_object('correct',correct,'points',points) from private.duel_answers
+      where player = me and code = game.code and round_no = game.round_no - 1),
     'players', (select jsonb_agg(jsonb_build_object(
       'name', u.username, 'me', p.player = me, 'ready', p.ready, 'elo', p.initial_elo, 'delta', p.delta,
       'points', p.points, 'correct', p.correct, 'forfeited', p.forfeited,
@@ -361,7 +363,7 @@ begin
         delete from private.duel_players where code = game_code and player = me;
       end if;
     else
-      update private.duel_players set forfeited = true where code = game_code and player = me;
+      update private.duel_players set forfeited = true, active = false where code = game_code and player = me;
       perform private.advance_duel(game_code);
     end if;
     return null;

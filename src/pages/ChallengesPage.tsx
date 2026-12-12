@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Button, ErrorNote, inputCls, linkCls, PageTitle, Section } from '../components/ui.tsx'
+import { GameLobby } from '../components/GameLobby.tsx'
+import { Button, ErrorNote, inputCls, linkCls, Section } from '../components/ui.tsx'
 import { applyFilters } from '../lib/filters.ts'
 import { href, navigate } from '../lib/router.ts'
 import { useStore } from '../lib/store.tsx'
@@ -24,6 +25,21 @@ function shuffle<T>(a: T[]): T[] {
 }
 
 export function ChallengesPage() {
+  const { session, canSaveProgress } = useStore()
+  return (
+    <div className="mx-auto max-w-3xl space-y-8">
+      <GameLobby key={session?.user.id ?? 'visitor'} />
+      {canSaveProgress && (
+        <details className="border-t border-line pt-4">
+          <summary className="w-fit cursor-pointer text-sm font-medium">Shared practice sets</summary>
+          <SharedSets key={session?.user.id} />
+        </details>
+      )}
+    </div>
+  )
+}
+
+function SharedSets() {
   const { problems, filters, session, ensureUser } = useStore()
   const [title, setTitle] = useState('')
   const [n, setN] = useState(5)
@@ -103,8 +119,8 @@ export function ChallengesPage() {
   )
 
   return (
-    <div className="mx-auto max-w-3xl space-y-10">
-      <PageTitle sub="Pick problems from your practice filters, share the link, compare results.">Challenges</PageTitle>
+    <div className="mt-5 space-y-5">
+      <p className="text-sm text-ink-2">Solve on your own schedule. Shared sets count toward your practice rating.</p>
       <section>
         <div className="flex flex-wrap items-end gap-3">
           <label className="min-w-48 flex-1 text-sm">
@@ -117,7 +133,7 @@ export function ChallengesPage() {
               {[3, 5, 10, 15, 25].map((x) => <option key={x} value={x}>{x}</option>)}
             </select>
           </label>
-          <Button onClick={create} disabled={busy || pool.length < n}>{busy ? 'Creating' : 'Create challenge'}</Button>
+          <Button onClick={create} disabled={busy || pool.length < n}>{busy ? 'Creating' : 'Create set'}</Button>
         </div>
         <p className="mt-3 text-sm text-ink-3">
           {pool.length < n ? 'Not enough matching problems. ' : `Drawn from ${pool.length.toLocaleString()} problems matching your `}

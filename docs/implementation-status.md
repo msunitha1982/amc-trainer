@@ -81,9 +81,21 @@ Run the SQL regression suites as the database operator against a disposable migr
 psql "$SUPABASE_DB_URL" -X -f tests/original-practice.sql
 psql "$SUPABASE_DB_URL" -X -f tests/archive-practice.sql
 psql "$SUPABASE_DB_URL" -X -f tests/email-progress.sql
+psql "$SUPABASE_DB_URL" -X -f tests/live-challenges.sql
 ```
 
 All 55 Vitest tests, lint, and the production build passed. The SQL suites covered the release migration, verified-email requirements, ticket expiration, two-try and solution limits, and enforced question completion using disposable PostgreSQL. Chromium checked the top bar at widths from 320 to 1024 pixels, the theme switch, collapsible settings, guest archive and original problem solving, and verified progress across reloads. The Pages workflow applies the hosted Supabase migrations before publishing.
+
+## Live AMC challenges
+
+The Challenges tab supports timed AMC games. The current AoPS site returned HTTP 403 during research. A January 2021 snapshot documented controls for players, problem count, timing, scoring, rated play, spectators and passwords, plus joining, rejoining and spectating. The AMC version uses its own layout, game rules and implementation. [Historical reference](https://github.com/andrewboldi/ftw/tree/12777ef49520cd63d9a2ff022f933bb61cf39d8f/new)
+
+- Verified players can find a casual duel, configure a 2–6 player game, join a listed game, enter a code, or use a shared link. Hosts can enable spectators. Protected rooms require a password for both playing and watching. Only a bcrypt hash is stored. The earlier asynchronous links still open shared practice sets.
+- Open games match identical settings, initially within 150 Elo. Candidates closest to 75 points above the searching player take priority. The range increases to 300 after 30 seconds. The waiting room expires after 20 minutes or 90 seconds without the host. Joining manually requires a free seat.
+- Once all players are ready, the server sets the same 3-second countdown, AMC problem order and round deadlines for everyone. Each player gets one final answer per round. The highest correct count wins. In speed mode, 100 points per correct answer plus up to 20 points for time remaining break ties. The game can end in a draw.
+- Live play has a separate Elo ledger starting at 1000. Rated open duels unlock after 10 practice solves. The expected result is `E = 1 / (1 + 10^((opponent − player) / 400))`. The two players gain and lose the same rounded `K × (result − E)`, using 1, 0.5 or 0 for a win, draw or loss. K is 32 during either player's first ten rated matches and 20 afterward. Password games, groups and cancelled games are casual. Archive practice retains its Glicko-1 updates for the first answer.
+- The Supabase RPC serializes round and rating changes using database locks. Clients poll during games at one-second intervals and restore the current server snapshot on reconnect. Scheduled deadline checks finish abandoned games. The browser receives the current problem only after the round starts and sees each player's aggregate results after resolution.
+- Disposable SQL tests cover password and spectator access, eligibility, pairing preferences, widening, group scoring, late and duplicate answers, and Elo settlement. Two local Chromium profiles completed the same rated game, including a reload after submitting, and also exercised a password room. Live production load, latency and moderation testing remain outstanding.
 
 ### Remaining roadmap
 
@@ -96,4 +108,4 @@ All 55 Vitest tests, lint, and the production build passed. The SQL suites cover
 | M4 Contest training | Add exam attempts, deadlines, blank scoring, and reports using approved content. |
 | M5 Progression | Extend existing badges with server-owned XP, titles, and ownership checks. |
 | M6 Friends | Extend existing follows and challenges with mutual consent, blocking, and privacy controls. |
-| M7–M9 Arena | Start with private rooms and reconnect-safe casual matches after the learning and privacy foundations are ready. Ranked and additional formats follow later. |
+| M7–M9 Arena | Live casual rooms and rated duels are implemented. WebSocket delivery, moderation controls, wider fairness testing and additional formats remain. |

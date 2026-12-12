@@ -8,6 +8,7 @@ import { ChallengePlayPage } from './pages/ChallengePlayPage.tsx'
 import { ChallengesPage } from './pages/ChallengesPage.tsx'
 import { DailyPage } from './pages/DailyPage.tsx'
 import { FriendsPage } from './pages/FriendsPage.tsx'
+import { LiveGamePage } from './pages/LiveGamePage.tsx'
 import { LeaderboardPage } from './pages/LeaderboardPage.tsx'
 import { OriginalPracticePage } from './pages/OriginalPracticePage.tsx'
 import { PracticePage } from './pages/PracticePage.tsx'
@@ -39,7 +40,7 @@ export default function App() {
         : <PracticePage route={route} />
       break
     case 'daily': body = <DailyPage />; break
-    case 'challenges': body = <ChallengesPage />; break
+    case 'challenges': body = arg ? <LiveGamePage key={arg} code={arg} /> : <ChallengesPage />; break
     case 'c': body = arg ? <ChallengePlayPage id={arg} /> : <ChallengesPage />; break
     case 'leaderboard': body = <LeaderboardPage />; break
     case 'friends': body = <FriendsPage route={route} />; break

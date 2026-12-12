@@ -6,6 +6,7 @@ insert into auth.users(id,email,email_confirmed_at,is_anonymous)
 select ('00000000-0000-4000-8000-' || lpad(n::text,12,'0'))::uuid, 'live-' || n || '@example.test',
   case when n <> 605 then now() end, false from generate_series(601,608) n;
 update public.profiles set solved_count = 10 where id::text like '00000000-0000-4000-8000-00000000060%';
+update public.profiles set solved_count = 9 where id = '00000000-0000-4000-8000-000000000608';
 insert into public.problems (id,year,contests,max_number,seed_rating,rating)
 select 'live-test-'||n,2024,array['12'],5,2000,2000 from generate_series(1,6) n;
 insert into private.answers select 'live-test-'||n,'B' from generate_series(1,6) n;
@@ -48,7 +49,16 @@ begin
     perform public.live_challenge('create',null,opts);
     raise exception 'Unverified player entered a game';
   exception when sqlstate 'PT403' then null; end;
+  perform set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000608',true);
+  begin
+    perform public.live_challenge('create',null,opts);
+    raise exception 'Ranked eligibility requirement bypassed';
+  exception when invalid_parameter_value then null; end;
   perform set_config('request.jwt.claim.sub',a,true);
+  begin
+    perform public.live_challenge('create',null,opts || '{"password":"private"}'::jsonb);
+    raise exception 'Password-protected games cannot be rated';
+  exception when invalid_parameter_value then null; end;
   state := public.live_challenge('create',null,opts);
   room := state->>'code';
   assert state->>'phase' = 'waiting' and state->>'question' is null;
@@ -81,6 +91,10 @@ begin
     state := public.live_challenge('state',room);
     assert state->>'choice' is null and state->>'review' is null, 'Opponent choice is private';
     state := public.live_challenge('answer',room,jsonb_build_object('round',round_num,'choice','A'));
+    if round_num < 3 then
+      assert state->'previous' = '{"correct":false,"points":0}'::jsonb, 'Intermission shows your own outcome';
+      assert state->>'question' is null, 'Upcoming problem stays hidden until its start';
+    end if;
   end loop;
   assert state->>'phase' = 'finished' and (state->>'rated')::boolean;
   assert state->'players'->0 @> '{"correct":3,"delta":16}'::jsonb;
@@ -105,6 +119,29 @@ begin
   state := public.live_challenge('answer',room,'{"round":1,"choice":"B"}');
   assert state->>'phase' = 'finished' and state->>'winner' is null and state->>'choice' is null;
   assert public.live_challenge('lobby') @> '{"games":1,"elo":1016}'::jsonb, 'Private games leave Elo alone';
+
+  opts := jsonb_set(opts,'{rules,players}','3');
+  opts := jsonb_set(opts,'{rules,scoring}','"accuracy"');
+  room := public.live_challenge('create',null,opts)->>'code';
+  perform public.live_challenge('ready',room);
+  perform set_config('request.jwt.claim.sub',b,true);
+  perform public.live_challenge('join',room,opts);
+  assert public.live_challenge('ready',room)->>'phase' = 'waiting', 'Group waits for all players';
+  perform set_config('request.jwt.claim.sub',c,true);
+  perform public.live_challenge('join',room,opts);
+  assert public.live_challenge('ready',room)->>'phase' = 'playing';
+  perform pg_temp.open_round(room);
+  perform public.live_challenge('leave',room);
+  assert public.live_challenge('lobby')->>'current' is null, 'A player who forfeits can leave the group';
+  perform set_config('request.jwt.claim.sub',b,true);
+  perform public.live_challenge('answer',room,'{"round":1,"choice":"A"}');
+  perform set_config('request.jwt.claim.sub',a,true);
+  state := public.live_challenge('answer',room,'{"round":1,"choice":"B"}');
+  assert state->>'round' = '2' and state->'previous'->>'points' = '100', 'Accuracy-only scoring has no time bonus';
+  perform set_config('request.jwt.claim.sub',b,true);
+  perform public.live_challenge('leave',room);
+  assert public.live_challenge('state',room)->>'phase' = 'finished';
+  assert public.live_challenge('lobby')->>'games' = '1', 'Group play leaves ranked results alone';
 end
 $$;
 reset role;
@@ -114,7 +151,8 @@ reset role;
 insert into private.duel_ratings(player,elo)
   select id, case right(id::text,1) when '3' then 900 when '4' then 1110 when '7' then 1075 else 1000 end
   from public.profiles where right(id::text,3) in ('603','604','606','607','608')
-    and id::text like '00000000-0000-4000-8000-00000000060%';
+    and id::text like '00000000-0000-4000-8000-00000000060%'
+  on conflict (player) do update set elo = excluded.elo;
 set local role authenticated;
 do $$
 declare

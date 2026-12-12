@@ -16,7 +16,8 @@ It runs entirely on free tiers: a static React app on GitHub Pages, and Supabase
 - **Profile.** Activity heatmap, current and longest streaks, rating graph, per-topic ratings with a "practice my weakest topic" shortcut, stats and badges.
 - **Daily problem.** Picked deterministically by date, the same for everyone, with its own streak.
 - **Leaderboards.** All-time and weekly, refreshed every 15 minutes by `pg_cron`.
-- **Async challenges.** Turn your current filters into an N-problem set, share the link, and compare results side by side. Includes follows/friends.
+- **Live challenges.** Find a casual duel or create a game for 2–6 players. Choose the contest, difficulty, number of problems, time, scoring, password and spectator access. Join from the lobby, by code or by invite link. Rated open duels use a separate Elo rating and unlock after 10 practice solves.
+- **Shared practice sets.** Turn your current filters into a problem set, share the link, and compare results on your own schedule.
 - **Accounts.** Anyone can answer questions and view worked solutions. An account with a verified email is required to save any progress. Existing guest accounts can attach and verify an email to keep their earlier progress.
 
 ## Run locally
