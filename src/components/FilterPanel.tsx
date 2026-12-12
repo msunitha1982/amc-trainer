@@ -1,9 +1,8 @@
-/* eslint-disable react-refresh/only-export-components */
 import { useState, type ReactNode } from 'react'
 import { DEFAULT_FILTERS, type Filters, type Mode, type Status } from '../lib/filters.ts'
 import { BANDS, type Band } from '../lib/rating.ts'
 import { useStore } from '../lib/store.tsx'
-import { MAJOR_TOPICS, tagLabel, TOPICS } from '../lib/taxonomy.ts'
+import { MAJOR_TOPICS, TOPICS } from '../lib/taxonomy.ts'
 import { cx, Segmented, Toggle } from './ui.tsx'
 
 const NUMS = Array.from({ length: 25 }, (_, i) => i + 1)
@@ -16,20 +15,6 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
       <div>{children}</div>
     </div>
   )
-}
-
-/** One-line description of the active filters, shown when the panel is collapsed. */
-export function filterSummary(f: Filters): string {
-  const parts = [
-    f.contest === 'both' ? 'AMC 10 and 12' : `AMC ${f.contest}`,
-    `${f.yearMin}–${Math.min(f.yearMax, 2024)}`,
-    f.numMin !== 1 || f.numMax !== 25 ? `problems ${f.numMin}–${f.numMax}` : null,
-    f.bands.length ? f.bands.map((b) => BANDS.find((x) => x.id === b)!.label).join(', ') : null,
-    f.topics.length ? f.topics.map(tagLabel).join(', ') : null,
-    f.status !== 'any' ? f.status : null,
-    { random: 'random order', order: 'in order', recommended: 'matched to your rating' }[f.mode],
-  ]
-  return parts.filter(Boolean).join(' · ')
 }
 
 export function FilterPanel({ filters, onChange }: { filters: Filters; onChange: (f: Filters) => void }) {

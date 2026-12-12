@@ -3,6 +3,7 @@ import { useStore } from '../lib/store.tsx'
 import { errorMessage, supabase } from '../lib/supabase.ts'
 import { LETTERS, type Segment } from '../lib/types.ts'
 import { Formula, SegmentsView } from './MathText.tsx'
+import { PracticeSignIn } from './PracticeSignIn.tsx'
 import { Button, cx, ErrorNote, Spinner } from './ui.tsx'
 
 interface Choice {
@@ -55,43 +56,18 @@ function ReadOnlyChoices({ choices }: { choices: Choice[] }) {
 }
 
 export function OriginalProblemPractice(props: ProblemProps) {
-  const { authReady, session } = useStore()
+  const { authReady, canSaveProgress, session } = useStore()
 
-  if (!session || !authReady) {
+  if (!authReady || !canSaveProgress || !session) {
     return (
       <div className="mt-6">
         <ReadOnlyChoices choices={props.choices} />
-        {authReady ? <GuestPractice /> : <Spinner label="Loading practice" />}
+        {authReady ? <div className="mt-5"><PracticeSignIn /></div> : <Spinner label="Loading practice" />}
       </div>
     )
   }
 
   return <AttemptForm key={props.problemId + '/' + props.version + '/' + session.user.id} {...props} />
-}
-
-export function GuestPractice() {
-  const { ensureUser } = useStore()
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  async function start() {
-    setError(null)
-    setBusy(true)
-    try {
-      await ensureUser()
-    } catch (err) {
-      setError(errorMessage(err))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <div className="mt-5 space-y-3">
-      <Button disabled={busy} onClick={() => void start()}>{busy ? 'Starting guest practice…' : 'Practice as guest'}</Button>
-      {error && <ErrorNote>{error}</ErrorNote>}
-    </div>
-  )
 }
 
 function AttemptForm({ problemId, version, choices, sessionActions }: ProblemProps) {
@@ -216,13 +192,17 @@ function AttemptForm({ problemId, version, choices, sessionActions }: ProblemPro
     )
   }
 
-  const savedLetter = LETTERS[choices.findIndex(({ id }) => id === saved?.choice_id)]
   const correctLetter = LETTERS[choices.findIndex(({ id }) => id === solution?.correct_choice_id)]
   const savedHintsHidden = !!saved && saved.hints_revealed > hints.length
   const feedback = saved?.correct
     ? saved.attempt_number === 1 ? 'Correct on your first try.' : saved.attempt_number === 2 ? 'Correct on your second try.' : 'Correct.'
     : saved?.solution_revealed ? 'Solution revealed. This question is closed.'
       : locked ? 'Both tries used.' : 'Incorrect. One try left.'
+  const next = sessionActions && locked && (
+    <Button className="min-h-11" disabled={busyWithSession} onClick={() => sessionActions.move('next')}>
+      {sessionActions.finalQuestion ? 'See summary' : 'Next question'}
+    </Button>
+  )
 
   return (
     <div className="mt-6">
@@ -246,28 +226,29 @@ function AttemptForm({ problemId, version, choices, sessionActions }: ProblemPro
           </div>
         </fieldset>
         {saved && (
-          <p role="status" className="mt-4 text-sm text-ink-2">
-            <span className={cx('font-semibold', saved.correct ? 'text-good' : 'text-bad')}>
-              {feedback}
-            </span>{' '}
-            Last answer: {savedLetter}.{saved.assisted && !saved.solution_revealed ? ' You used a hint.' : ''}
+          <p role="status" className={cx('mt-4 text-sm font-semibold', saved.correct ? 'text-good' : 'text-ink')}>
+            {feedback}
           </p>
         )}
-        <div className="mt-5 flex flex-wrap items-center gap-3">
+        <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2">
           {!locked && (
-            <Button type="submit" disabled={busyWithSession || !choice || choice === saved?.choice_id}>
+            <Button className="min-h-11" type="submit" disabled={busyWithSession || !choice || choice === saved?.choice_id}>
               {busy === 'submit' ? 'Checking answer…' : retryId ? 'Try sending again' : 'Check answer'}
             </Button>
           )}
+          {!solution && next}
+          {sessionActions && !locked && (
+            <Button variant="quiet" disabled={busyWithSession || !!retryId} onClick={() => sessionActions.move('skip')}>Skip</Button>
+          )}
           {saved && !locked && (savedHintsHidden || saved.hints_revealed < saved.hint_count) && (
-            <Button variant="secondary" disabled={busyWithSession || !!retryId}
+            <Button variant="quiet" disabled={busyWithSession || !!retryId}
               onClick={() => void showHint(saved.hints_revealed + (savedHintsHidden ? 0 : 1))}>
               {busy === 'hint' ? 'Loading hint…' : savedHintsHidden ? 'View hints' : hints.length ? 'Next hint' : 'Show hint'}
             </Button>
           )}
           {saved && !solution && (
-            <Button variant="secondary" disabled={busyWithSession || !!retryId} onClick={() => void reveal()}>
-              {busy === 'reveal' ? 'Loading solution…' : saved.solution_revealed ? 'View worked solution' : 'Reveal worked solution'}
+            <Button variant="quiet" disabled={busyWithSession || !!retryId} onClick={() => void reveal()}>
+              {busy === 'reveal' ? 'Loading solution…' : locked ? 'View solution' : 'Reveal solution'}
             </Button>
           )}
         </div>
@@ -290,17 +271,14 @@ function AttemptForm({ problemId, version, choices, sessionActions }: ProblemPro
           <SegmentsView segments={solution.statement} />
         </section>
       )}
-      {sessionActions && (
-        <div className="mt-7 flex flex-wrap items-center gap-4 border-t border-line pt-4">
-          <Button variant="secondary" disabled={busyWithSession || !!retryId} onClick={() => sessionActions.move(locked ? 'next' : 'skip')}>
-            {locked ? (sessionActions.finalQuestion ? 'See summary' : 'Next question') : 'Skip question'}
+      {solution && next && <div className="mt-5">{next}</div>}
+      {sessionActions && !sessionActions.finalQuestion && (
+        <details className="mt-7 border-t border-line pt-3 text-sm text-ink-2">
+          <summary className="w-fit cursor-pointer py-2 hover:text-ink">Session options</summary>
+          <Button variant="quiet" disabled={busyWithSession || !!retryId} onClick={() => sessionActions.move('finish')}>
+            End session
           </Button>
-          {!sessionActions.finalQuestion && (
-            <Button variant="quiet" disabled={busyWithSession || !!retryId} onClick={() => sessionActions.move('finish')}>
-              End session
-            </Button>
-          )}
-        </div>
+        </details>
       )}
     </div>
   )

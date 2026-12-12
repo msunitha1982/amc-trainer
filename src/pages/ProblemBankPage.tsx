@@ -6,7 +6,7 @@ import { displayOriginalProblemTitle } from '../lib/originalProblemTitle.ts'
 import { href, navigate } from '../lib/router.ts'
 import { supabase } from '../lib/supabase.ts'
 import {
-  loadOriginalProblem, originalPath, originalSummaryFields, readOriginalFilters,
+  loadOriginalProblem, originalPath, originalPracticePath, originalSummaryFields, readOriginalFilters,
   type OriginalProblem, type OriginalSummary,
 } from '../lib/originalProblems.ts'
 
@@ -58,9 +58,11 @@ export function ProblemBankPage({ id, query }: { id?: string; query: URLSearchPa
             <h1 className="text-2xl font-semibold tracking-tight">Problem Bank</h1>
             <p className="mt-1 text-sm text-ink-2">Original problems for AMC practice</p>
           </div>
-          <a href={href(originalPath('learn', filters))} className="text-sm font-semibold text-accent underline underline-offset-4">
-            Start practice
-          </a>
+          {result && 'problems' in result && result.problems.length > 0 && (
+            <a href={href(originalPracticePath(filters))} className="text-sm font-medium text-accent underline underline-offset-4">
+              Practice this set
+            </a>
+          )}
           <div className="basis-full">
             <OriginalPracticeFilters filters={filters} onChange={(next) => navigate(originalPath('problems', next))} />
           </div>

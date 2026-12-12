@@ -37,6 +37,11 @@ select to_regclass('private.archive_solution_reveals') is null as apply_archive_
 \ir migrations/20261031000016_archive_practice_limits.sql
 \endif
 
+select to_regprocedure('private.require_verified_email_for_progress()') is null as apply_email_requirement \gset
+\if :apply_email_requirement
+\ir migrations/20261031000017_email_required_for_progress.sql
+\endif
+
 do $$
 begin
   if to_regprocedure('public.get_original_hints(text,integer,integer)') is null
@@ -44,6 +49,15 @@ begin
       or to_regprocedure('public.start_original_session(uuid,text,text)') is null
       or to_regprocedure('public.advance_original_session(uuid,integer,text)') is null
       or to_regprocedure('public.get_archive_practice(text)') is null
+      or (
+        select count(*) from pg_trigger
+        where tgfoid = to_regprocedure('private.require_verified_email_for_progress()')
+          and tgname = 'email_required_for_progress' and tgenabled = 'O'
+      ) <> 10
+      or not exists (
+        select 1 from pg_trigger
+        where tgrelid = 'auth.users'::regclass and tgname = 'require_account_email' and tgenabled = 'O'
+      )
       or not exists (
         select 1 from pg_trigger
         where tgrelid = 'public.attempts'::regclass and tgname = 'archive_attempt_limit' and tgenabled = 'O'

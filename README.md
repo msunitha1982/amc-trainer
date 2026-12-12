@@ -11,13 +11,13 @@ It runs entirely on free tiers: a static React app on GitHub Pages, and Supabase
 ## Features
 
 - **Solve loop.** Pick a choice and get immediate feedback. Each archive question allows two tries, with separate feedback for a first- or second-try solve. Revealing the worked solution closes the question. Use skip, bookmark, or report as needed. Keyboard shortcuts are A–E or 1–5, Enter, and N.
-- **Instant filters** (collapsible, below the problem): contest (10/12/both), years, topics and subtopics, difficulty band, problem number, status (unsolved/solved/missed/bookmarked), and order (random, in order, or matched to your rating). The problem on screen is remembered, so reloading or leaving and coming back doesn't reroll it; only Skip, Next, or a filter change that excludes it moves on.
+- **Practice settings.** Use **Menu → Practice settings** to choose the contest, years, topics, difficulty, problem numbers, status, and order. Verified accounts resume their current problem on the same browser.
 - **Ratings.** One rated attempt per problem; wrong answers cost rating. All rating math runs in the database.
 - **Profile.** Activity heatmap, current and longest streaks, rating graph, per-topic ratings with a "practice my weakest topic" shortcut, stats and badges.
 - **Daily problem.** Picked deterministically by date, the same for everyone, with its own streak.
 - **Leaderboards.** All-time and weekly, refreshed every 15 minutes by `pg_cron`.
 - **Async challenges.** Turn your current filters into an N-problem set, share the link, and compare results side by side. Includes follows/friends.
-- **Accounts.** Guest play with no sign-up (anonymous auth), upgradable to email + password without losing progress. The full email flows are supported: sign-up confirmation, resending it, password reset, and changing email or password.
+- **Accounts.** Problems can be viewed while signed out. Checking answers, bookmarking, and saving practice sessions require an account with a verified email. Existing guest accounts can attach and verify an email to keep their earlier progress.
 
 ## Run locally
 
@@ -32,7 +32,7 @@ The app talks to the hosted Supabase project in `src/config.ts`. To point at ano
 
 ## Original Problem Bank
 
-Open **Learn** for a saved practice session, or use **Problem Bank** to browse original questions by AMC track and topic. You get up to two tries per question. Revealing the worked solution closes the question. Sessions record first-try and second-try solves separately and include misses and skips. For setup and editorial publication, see [Implementation status](docs/implementation-status.md).
+Open **Practice** for an archive question. Use **Menu → Problem bank** to browse original questions by AMC track and topic and select **Practice this set** when questions are available. You get up to two tries per question. Revealing the worked solution closes the question. For setup and editorial publication, see [Implementation status](docs/implementation-status.md).
 
 ## Rename the app
 
@@ -85,7 +85,7 @@ psql "$SUPABASE_DB_URL" -f supabase/seed/solutions.sql   # same: solutions revea
 
 Authentication → Sign In / Providers:
 
-- **Allow anonymous sign-ins:** on (guest play).
+- **Allow anonymous sign-ins:** off. The database also rejects accounts created without an email and progress writes without a verified email.
 - **Email provider:** on. **Confirm email** can be on or off; if it's on, set up custom SMTP (below), because the built-in sender is slow.
 
 Authentication → URL Configuration:

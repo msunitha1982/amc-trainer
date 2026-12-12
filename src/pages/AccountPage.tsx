@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { AVATAR_COLORS, Avatar, Button, cx, ErrorNote, inputCls, linkCls, Note, PageTitle, Section } from '../components/ui.tsx'
-import { href, navigate, type Route } from '../lib/router.ts'
+import { href, navigate, practiceReturnPath, type Route } from '../lib/router.ts'
 import { useStore } from '../lib/store.tsx'
 import { avatarSrc, clearAvatarFiles, errorMessage, siteUrl, supabase } from '../lib/supabase.ts'
 
@@ -174,7 +174,7 @@ function ProfileForm() {
 }
 
 /** Not signed in (or a guest choosing to switch): sign in, create an account, or reset a password. */
-function SignInForms({ guest }: { guest: boolean }) {
+function SignInForms({ guest, returnPath }: { guest: boolean; returnPath: string }) {
   const [tab, setTab] = useState<'signin' | 'signup' | 'forgot'>('signin')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -202,7 +202,7 @@ function SignInForms({ guest }: { guest: boolean }) {
           if (/not confirmed/i.test(error.message)) setNeedsConfirm(true)
           throw error
         }
-        navigate('practice')
+        navigate(returnPath)
         return
       }
       const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: siteUrl() } })
@@ -213,7 +213,7 @@ function SignInForms({ guest }: { guest: boolean }) {
         return 'That email already has an account. Sign in, or use “Forgot password”.'
       }
       if (data.session) {
-        navigate('practice')
+        navigate(returnPath)
         return
       }
       setNeedsConfirm(true)
@@ -237,7 +237,7 @@ function SignInForms({ guest }: { guest: boolean }) {
       </div>
       {guest && tab === 'signin' && <div className="mb-4"><Note>Signing in to another account leaves this guest's progress behind.</Note></div>}
       {guest && tab === 'signup' ? (
-        <p className="text-sm text-ink-2">As a guest, use “Save your progress” above. It turns this guest into a full account.</p>
+        <p className="text-sm text-ink-2">Use “Add an email” above to keep this account.</p>
       ) : (
         <form onSubmit={submit} className="max-w-sm space-y-4">
           <Field label="Email">
@@ -283,7 +283,7 @@ function SaveProgressForm() {
         <input className={inputCls} type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
       </Field>
       {f.status}
-      <Button type="submit" disabled={f.busy}>Save my progress</Button>
+      <Button type="submit" disabled={f.busy}>Add email</Button>
     </form>
   )
 }
@@ -345,10 +345,13 @@ const CALLBACK_MESSAGES: Record<string, string> = {
 }
 
 export function AccountPage({ route }: { route: Route }) {
-  const { session, profile, authReady, ensureUser, refreshProfile } = useStore()
+  const { session, profile, authReady, canSaveProgress } = useStore()
   const [err, setErr] = useState<string | null>(null)
+  const confirmation = useForm()
   const guest = !!session?.user.is_anonymous
   const auth = route.query.get('auth')
+  const returnPath = practiceReturnPath(route.query.get('return'))
+  const email = session?.user.email
   const pendingEmail = session?.user.new_email
 
   if (!authReady) return null
@@ -366,15 +369,15 @@ export function AccountPage({ route }: { route: Route }) {
         </Section>
       )}
 
-      {session && profile && (
+      {canSaveProgress && profile && (
         <Section title="Profile" aside={<a className={cx('text-sm', linkCls)} href={href(`u/${profile.username}`)}>Public profile</a>}>
           <ProfileForm />
         </Section>
       )}
 
       {guest && (
-        <Section title="Save your progress">
-          <p className="mb-5 text-sm text-ink-2">Right now your progress lives in this browser. Add an email to keep it and sign in anywhere.</p>
+        <Section title="Add an email">
+          <p className="mb-5 text-sm text-ink-2">Verify an email to keep this account and continue practicing.</p>
           {pendingEmail && <div className="mb-4"><Note>Waiting for you to confirm {pendingEmail}. Check your inbox and spam.</Note></div>}
           <SaveProgressForm />
         </Section>
@@ -386,6 +389,19 @@ export function AccountPage({ route }: { route: Route }) {
             Signed in as <span className="text-ink">{session.user.email}</span>
             {pendingEmail && <> · change to {pendingEmail} waiting for confirmation</>}
           </p>
+          {!canSaveProgress && email && (
+            <div className="mb-5 space-y-2">
+              <Note>Confirm your email before saving practice progress.</Note>
+              <Button variant="secondary" disabled={confirmation.busy} onClick={() => {
+                void confirmation.run(null, async () => {
+                  const { error } = await supabase.auth.resend({ type: 'signup', email, options: { emailRedirectTo: siteUrl() } })
+                  if (error) throw error
+                  return 'Check your email for a confirmation link.'
+                })
+              }}>Resend confirmation email</Button>
+              {confirmation.status}
+            </div>
+          )}
           <div className="space-y-8">
             {auth === 'email_change' || auth === 'signup' ? <PasswordForm label="Set a password" /> : <PasswordForm label="Change password" />}
             <EmailChangeForm current={session.user.email ?? ''} />
@@ -396,15 +412,7 @@ export function AccountPage({ route }: { route: Route }) {
 
       {(!session || guest) && (
         <Section title={guest ? 'Use an existing account' : undefined} className={!session ? 'border-t-0 pt-0' : undefined}>
-          <SignInForms guest={guest} />
-          {!session && (
-            <div className="mt-8 border-t border-line pt-6">
-              <Button variant="secondary" onClick={() => ensureUser().then(refreshProfile).then(() => navigate('practice')).catch((e) => setErr(errorMessage(e)))}>
-                Play as a guest
-              </Button>
-              {err && <div className="mt-3"><ErrorNote>{err}</ErrorNote></div>}
-            </div>
-          )}
+          <SignInForms guest={guest} returnPath={returnPath} />
         </Section>
       )}
 

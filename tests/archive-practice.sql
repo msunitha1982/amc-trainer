@@ -2,9 +2,9 @@
 -- Run as the database operator against a disposable database after the migrations.
 begin;
 set local plpgsql.check_asserts = on;
-insert into auth.users (id, is_anonymous) values
-  ('00000000-0000-4000-8000-000000000401', true),
-  ('00000000-0000-4000-8000-000000000402', false);
+insert into auth.users (id, email, email_confirmed_at, is_anonymous) values
+  ('00000000-0000-4000-8000-000000000401', 'learner-401@example.test', now(), false),
+  ('00000000-0000-4000-8000-000000000402', 'learner-402@example.test', now(), false);
 insert into public.problems (id, year, contests, max_number, seed_rating, rating) values
   ('archive-practice-reveal-test', 2000, array['10'], 4, 950, 950),
   ('archive-practice-limit-test', 2000, array['10'], 4, 950, 950),

@@ -29,3 +29,12 @@ export const href = (path: string) => `#/${path.replace(/^\//, '')}`
 export const navigate = (path: string) => {
   window.location.hash = href(path)
 }
+
+export function accountHref(returnPath: string) {
+  return href('account?' + new URLSearchParams({ return: returnPath }))
+}
+
+export function practiceReturnPath(value: string | null) {
+  const page = value?.split(/[/?]/, 1)[0]
+  return value && ['practice', 'learn', 'p', 'daily', 'problems', 'c'].some((route) => route === page) ? value : 'practice'
+}

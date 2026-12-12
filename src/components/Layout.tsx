@@ -1,15 +1,16 @@
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { APP_NAME } from '../config.ts'
 import { href } from '../lib/router.ts'
 import { useStore } from '../lib/store.tsx'
-import { avatarSrc } from '../lib/supabase.ts'
-import { Avatar, cx } from './ui.tsx'
 
 const NAV = [
   ['practice', 'Practice'],
-  ['learn', 'Learn'],
-  ['problems', 'Problem Bank'],
-  ['daily', 'Daily'],
+  ['practice?settings=1', 'Practice settings'],
+  ['problems', 'Problem bank'],
+  ['daily', 'Daily problem'],
+] as const
+
+const MORE = [
   ['challenges', 'Challenges'],
   ['leaderboard', 'Leaderboard'],
   ['friends', 'Friends'],
@@ -21,8 +22,7 @@ function ThemeToggle() {
   return (
     <button
       type="button"
-      className="text-sm text-ink-3 hover:text-ink"
-      aria-label={dark ? 'Switch to light theme' : 'Switch to dark theme'}
+      className="py-2 text-left text-sm text-ink-2 hover:text-ink"
       onClick={() => {
         const next = !dark
         setDark(next)
@@ -30,71 +30,75 @@ function ThemeToggle() {
         try {
           localStorage.setItem('theme', next ? 'dark' : 'light')
         } catch {
-          /* ignore */
+          /* storage unavailable */
         }
       }}
     >
-      {dark ? 'Light' : 'Dark'}
+      {dark ? 'Switch to light mode' : 'Switch to dark mode'}
     </button>
   )
 }
 
 export function Layout({ active, children }: { active: string; children: ReactNode }) {
   const { profile, session } = useStore()
-  const [menu, setMenu] = useState(false)
-  const links = active === 'learn' ? NAV.slice(0, 3) : NAV
-  const navLink = (k: string, label: string, extra?: string) => (
+  const menu = useRef<HTMLDetailsElement>(null)
+  const menuButton = useRef<HTMLElement>(null)
+  const closeMenu = () => { if (menu.current) menu.current.open = false }
+  const navLink = (path: string, label: string) => (
     <a
-      key={k}
-      href={href(k)}
-      onClick={() => setMenu(false)}
-      aria-current={active === k ? 'page' : undefined}
-      className={cx(
-        'text-sm underline-offset-[6px]',
-        active === k ? 'text-ink underline decoration-accent decoration-2' : 'text-ink-2 hover:text-ink',
-        extra,
-      )}
+      key={path}
+      href={href(path)}
+      onClick={closeMenu}
+      aria-current={active === path ? 'page' : undefined}
+      className="block rounded-sm px-2 py-2 text-sm text-ink-2 hover:bg-bg hover:text-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink"
     >
       {label}
     </a>
   )
+
   return (
     <div className="flex min-h-screen flex-col">
-      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:bg-raised focus:p-2">
+      <a
+        href="#main"
+        onClick={(event) => {
+          event.preventDefault()
+          document.getElementById('main')?.focus()
+        }}
+        className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:bg-raised focus:p-2"
+      >
         Skip to content
       </a>
       <header className="border-b border-line">
-        <div className="mx-auto flex h-14 max-w-5xl items-center gap-8 px-4">
-          <a href={href('practice')} className="font-semibold tracking-tight">
-            {APP_NAME}
-          </a>
-          <nav aria-label="Main" className="hidden gap-6 lg:flex">
-            {links.map(([k, label]) => navLink(k, label))}
-          </nav>
-          <div className="ml-auto flex items-center gap-5">
-            {profile && (
-              <a href={href(`u/${profile.username}`)} className="flex items-center gap-2 text-sm text-ink-2 hover:text-ink" title="Your profile">
-                <span className="hidden tabular-nums sm:inline">{Math.round(profile.rating)}</span>
-                <Avatar name={profile.username} color={profile.avatar} url={avatarSrc(profile.avatar_url)} size={26} />
-                <span className="sr-only">{profile.username}</span>
-              </a>
-            )}
-            <a href={href('account')} className="text-sm text-ink-2 hover:text-ink">
-              {!session ? 'Sign in' : session.user.is_anonymous ? 'Save progress' : 'Account'}
-            </a>
-            <ThemeToggle />
-            <button type="button" className="text-sm text-ink-2 lg:hidden" aria-expanded={menu} aria-controls="mobile-nav" onClick={() => setMenu((m) => !m)}>
+        <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-5">
+          <a href={href('practice')} onClick={closeMenu} className="font-semibold tracking-tight">{APP_NAME}</a>
+          <details
+            key={active}
+            ref={menu}
+            className="relative z-10"
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && menu.current?.open) {
+                closeMenu()
+                menuButton.current?.focus()
+              }
+            }}
+          >
+            <summary ref={menuButton} className="flex min-h-11 cursor-pointer list-none items-center px-2 text-sm text-ink-2 hover:text-ink [&::-webkit-details-marker]:hidden">
               Menu
-            </button>
-          </div>
+            </summary>
+            <nav aria-label="Main" className="absolute right-0 top-full w-48 rounded border border-line-2 bg-raised p-2 shadow-sm">
+              {NAV.map(([path, label]) => navLink(path, label))}
+              {navLink('account', session ? 'Account' : 'Sign in')}
+              {profile && navLink('u/' + encodeURIComponent(profile.username), 'Profile')}
+              <details className="border-t border-line px-2">
+                <summary className="cursor-pointer py-2 text-sm text-ink-2">More</summary>
+                {MORE.map(([path, label]) => navLink(path, label))}
+                <ThemeToggle />
+              </details>
+            </nav>
+          </details>
         </div>
-        {menu && (
-          <nav id="mobile-nav" aria-label="Main" className="flex flex-col gap-3 border-t border-line px-4 py-4 lg:hidden">
-            {links.map(([k, label]) => navLink(k, label))}
-          </nav>
-        )}
       </header>
-      <main id="main" className="mx-auto w-full max-w-5xl flex-1 px-4 py-10">
+      <main id="main" tabIndex={-1} className="mx-auto w-full max-w-5xl flex-1 px-5 py-8 focus:outline-none sm:py-12">
         {children}
       </main>
     </div>

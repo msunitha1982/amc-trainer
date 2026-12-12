@@ -17,12 +17,14 @@ import { ProfilePage } from './pages/ProfilePage.tsx'
 
 const TITLES: Record<string, string> = {
   practice: 'Practice', daily: 'Daily problem', challenges: 'Challenges', c: 'Challenge', leaderboard: 'Leaderboards',
-  friends: 'Friends', account: 'Account', about: 'About', u: 'Profile', p: 'Problem', problems: 'Problem Bank', learn: 'Original practice',
+  friends: 'Friends', account: 'Account', about: 'About', u: 'Profile', p: 'Problem', problems: 'Problem Bank', learn: 'Practice',
 }
 
 export default function App() {
   const route = useRoute()
   const [page = 'practice', arg] = route.parts
+  const settings = page === 'practice' && route.query.get('settings') === '1'
+  const original = page === 'learn' || (page === 'practice' && !settings && route.query.get('set') === 'original')
   useEffect(() => {
     const t = page === 'u' && arg ? arg : TITLES[page]
     document.title = t ? `${t} · ${APP_NAME}` : APP_NAME
@@ -30,6 +32,12 @@ export default function App() {
 
   let body
   switch (page) {
+    case 'practice':
+    case 'learn':
+      body = original
+        ? <OriginalPracticePage key={route.query.toString()} query={route.query} />
+        : <PracticePage route={route} />
+      break
     case 'daily': body = <DailyPage />; break
     case 'challenges': body = <ChallengesPage />; break
     case 'c': body = arg ? <ChallengePlayPage id={arg} /> : <ChallengesPage />; break
@@ -39,9 +47,9 @@ export default function App() {
     case 'about': body = <AboutPage />; break
     case 'u': body = arg ? <ProfilePage username={arg} /> : <AccountPage route={route} />; break
     case 'p': body = arg ? <ProblemPage id={arg} /> : <PracticePage route={route} />; break
-    case 'learn': body = <OriginalPracticePage key={route.query.toString()} query={route.query} />; break
     case 'problems': body = <ProblemBankPage key={JSON.stringify([arg, route.query.toString()])} id={arg} query={route.query} />; break
     default: body = <PracticePage route={route} />
   }
-  return <Layout active={page === 'c' ? 'challenges' : page}>{body}</Layout>
+  const active = settings ? 'practice?settings=1' : original || page === 'p' ? 'practice' : page === 'c' ? 'challenges' : page
+  return <Layout active={active}>{body}</Layout>
 }

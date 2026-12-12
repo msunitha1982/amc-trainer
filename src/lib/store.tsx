@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import type { Session } from '@supabase/supabase-js'
 import { loadIndex } from './data.ts'
 import { DEFAULT_FILTERS, sanitizeFilters, type Filters, type LiveRatings, type Progress } from './filters.ts'
-import { authRedirect, supabase, type Badge, type Profile, type SubmitResult } from './supabase.ts'
+import { authRedirect, hasVerifiedEmail, supabase, type Badge, type Profile, type SubmitResult } from './supabase.ts'
 import type { ProblemMeta } from './types.ts'
 
 interface Store {
@@ -12,13 +12,14 @@ interface Store {
   dataError: string | null
   session: Session | null
   authReady: boolean
+  canSaveProgress: boolean
   profile: Profile | null
   progress: Progress
   live: LiveRatings
   badges: Badge[]
   filters: Filters
   setFilters: (f: Filters) => void
-  /** Returns the user id, signing in as a guest first if needed. */
+  /** Returns the id of the signed-in user with a verified email. */
   ensureUser: () => Promise<string>
   refreshProfile: () => Promise<void>
   refreshProgress: () => Promise<void>
@@ -88,9 +89,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const userId = session?.user.id ?? null
+  const canSaveProgress = hasVerifiedEmail(session?.user)
 
-  // Both refreshers read the session at call time: a guest session can start in the middle of a
-  // submission, after callers captured these functions.
+  // Read the session at call time because sign-in and email verification can change it.
   const refreshProfile = useCallback(async () => {
     const { data: auth } = await supabase.auth.getSession()
     const id = auth.session?.user.id
@@ -101,7 +102,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const refreshProgress = useCallback(async () => {
     const { data: auth } = await supabase.auth.getSession()
-    if (!auth.session) return setProgress(EMPTY_PROGRESS)
+    if (!hasVerifiedEmail(auth.session?.user)) return setProgress(EMPTY_PROGRESS)
     const { data } = await supabase.rpc('get_my_progress')
     const d = (data ?? { status: {}, bookmarks: [] }) as { status: Progress['status']; bookmarks: string[] }
     setProgress({ status: d.status ?? {}, bookmarks: new Set(d.bookmarks ?? []) })
@@ -112,14 +113,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void refreshProfile()
     void refreshProgress()
-  }, [userId, refreshProfile, refreshProgress])
+  }, [userId, canSaveProgress, refreshProfile, refreshProgress])
 
   const ensureUser = useCallback(async () => {
     const { data } = await supabase.auth.getSession()
-    if (data.session) return data.session.user.id
-    const { data: anon, error } = await supabase.auth.signInAnonymously()
-    if (error || !anon.user) throw error ?? new Error('Could not start a guest session')
-    return anon.user.id
+    if (!data.session || !hasVerifiedEmail(data.session.user)) throw new Error('Sign in with a verified email to save progress.')
+    return data.session.user.id
   }, [])
 
   const recordResult = useCallback((problemId: string, r: SubmitResult) => {
@@ -150,7 +149,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const byId = useMemo(() => new Map(problems.map((p) => [p.id, p])), [problems])
 
   const value: Store = {
-    problems, byId, dataError, session, authReady, profile, progress, live, badges, filters, setFilters,
+    problems, byId, dataError, session, authReady, canSaveProgress, profile, progress, live, badges, filters, setFilters,
     ensureUser, refreshProfile, refreshProgress, recordResult, toggleBookmark,
   }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>

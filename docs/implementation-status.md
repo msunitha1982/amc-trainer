@@ -62,15 +62,17 @@ select private.publish_original_problem(
 
 ### Verification
 
-Lint, the production build with TypeScript checking, and all 51 Vitest tests passed. Disposable PostgreSQL checks covered draft visibility, publishing permissions, version replacement, and whole-file rollback. Chromium used a local read adapter backed by that database to check filtering, pagination, math, reload, and a 375 px viewport. Hosted Supabase deployment is pending.
+Disposable PostgreSQL checks covered draft visibility, publishing permissions, version replacement, and whole-file rollback. Chromium used a local read adapter backed by that database to check filtering, pagination, math, reload, and a 375 px viewport.
 
 ## M2 practice sessions and two-try grading
 
-- Signed-in learners and guests can submit choices from the Problem Bank. Supabase grades the choice against the exact published problem version and saves private attempt history independently of archive ratings.
+- Learners with verified email accounts can submit choices from the Problem Bank. Supabase grades the exact published problem version and saves private attempt history independently of archive ratings.
 - Reloading restores the latest attempt for the active account and version. Retransmitting the same submission or submitting from a stale tab does not add an extra attempt.
 - Each question allows two tries. A correct first answer, the second answer, or an explicit solution reveal closes the question. Database checks enforce the same limits across tabs and after reload.
 - The original bank can offer up to three editorial hints between the two tries. Hints are fetched individually in order. A correct second try can record hint use separately.
-- **Learn** starts a session of up to five unseen published original problems filtered by AMC track and subtopic. Supabase persists the frozen question versions, skips, current position, and final totals. The summary distinguishes solves on each try, misses, skips, and unfinished questions.
+- **Practice this set** in the Problem Bank starts a session of up to five unseen published original problems filtered by AMC track and subtopic. Supabase persists the question versions, skips, current position, and final totals. The summary distinguishes solves on each try, misses, skips, and unfinished questions.
+- **Practice** is the single navigation entry. Filters have their own screen. Problem metadata, links, and secondary controls are tucked away while solving.
+- A database trigger rejects new accounts without email and a second guard checks the persisted verification status before saving attempts, bookmarks, sessions, and related progress. Existing guest accounts retain their data and can verify an email to resume.
 - Archive questions use the same two-try cap and record solution access through their existing solution endpoint. Historical misses with a stored solution are conservatively locked because the old interface automatically opened solutions after a miss.
 
 Run the SQL regression suites as the database operator against a disposable migrated development database. The suites roll back their fixtures.
@@ -78,9 +80,10 @@ Run the SQL regression suites as the database operator against a disposable migr
 ```sh
 psql "$SUPABASE_DB_URL" -X -f tests/original-practice.sql
 psql "$SUPABASE_DB_URL" -X -f tests/archive-practice.sql
+psql "$SUPABASE_DB_URL" -X -f tests/email-progress.sql
 ```
 
-All 52 Vitest tests, lint, and the production build passed. The SQL suites passed against disposable PostgreSQL with Supabase role and identity fixtures, including a backfill check for historical archive reveals. Chromium used a local auth and RPC adapter to verify guest sessions, topic filters, hints, skips, resume, summaries, and the two-try and reveal rules in both practice flows. Hosted Supabase deployment is pending.
+All 55 Vitest tests, lint, and the production build passed. The SQL suites covered the release migration, verified-email requirements, and progress rules using disposable PostgreSQL. Chromium checked the focused mobile layout, sign-in return, blocked unverified accounts, session navigation, hints, and solution locks using a local auth and RPC adapter. The Pages workflow applies the hosted Supabase migrations before publishing.
 
 ### Remaining roadmap
 

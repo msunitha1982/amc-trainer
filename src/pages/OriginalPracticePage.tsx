@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { GuestPractice, type SessionActions } from '../components/OriginalProblemPractice.tsx'
+import type { SessionActions } from '../components/OriginalProblemPractice.tsx'
 import { OriginalProblemDetail } from '../components/OriginalProblemDetail.tsx'
 import { OriginalPracticeFilters } from '../components/OriginalPracticeFilters.tsx'
-import { Button, ErrorNote, Spinner } from '../components/ui.tsx'
+import { PracticeSignIn } from '../components/PracticeSignIn.tsx'
+import { Button, ErrorNote, linkCls, Spinner } from '../components/ui.tsx'
 import { loadOriginalProblem, readOriginalFilters, type OriginalProblem } from '../lib/originalProblems.ts'
 import { href } from '../lib/router.ts'
 import { useStore } from '../lib/store.tsx'
@@ -19,16 +20,15 @@ interface PracticeSession {
 }
 
 export function OriginalPracticePage({ query }: { query: URLSearchParams }) {
-  const { authReady, session } = useStore()
+  const { authReady, canSaveProgress, session } = useStore()
   return (
-    <div className="mx-auto max-w-3xl">
-      <a className="mb-5 inline-block text-sm text-accent underline underline-offset-4" href={href('problems')}>Problem Bank</a>
-      {!authReady ? <Spinner label="Loading practice" /> : session
+    <div className="mx-auto max-w-2xl">
+      {!authReady ? <Spinner label="Loading practice" /> : canSaveProgress && session
         ? <AccountPractice key={session.user.id} query={query} />
         : (
           <>
-            <h1 className="text-2xl font-semibold tracking-tight">Original practice</h1>
-            <GuestPractice />
+            <h1 className="mb-4 text-xl font-semibold">Practice set</h1>
+            <PracticeSignIn />
           </>
         )}
     </div>
@@ -91,6 +91,7 @@ function AccountPractice({ query }: { query: URLSearchParams }) {
       })
       if (error) throw error
       setPractice(data as PracticeSession)
+      window.scrollTo(0, 0)
     } catch (err) {
       setError(errorMessage(err))
     } finally {
@@ -125,14 +126,18 @@ function AccountPractice({ query }: { query: URLSearchParams }) {
   return (
     <>
       {practice ? <SessionSummary practice={practice} /> : (
-        <h1 className="text-2xl font-semibold tracking-tight">Original practice</h1>
+        <h1 className="text-xl font-semibold">Practice set</h1>
       )}
       <div className="mt-6 space-y-4">
         <OriginalPracticeFilters filters={filters} onChange={(next) => { setFilters(next); setEmpty(false) }} />
         <Button disabled={busy} onClick={() => void start()}>
           {busy ? 'Starting practice…' : practice ? 'Start another session' : 'Start session'}
         </Button>
-        {empty && <p role="status" className="text-sm text-ink-2">No new questions match these filters.</p>}
+        {empty && (
+          <p role="status" className="text-sm text-ink-2">
+            No new questions match these filters. <a className={linkCls} href={href('practice')}>Back to practice</a>
+          </p>
+        )}
         {error && <ErrorNote>{error}</ErrorNote>}
       </div>
     </>

@@ -40,6 +40,11 @@ export function originalPath(path: string, { contest, topic }: OriginalFilters, 
   return query.size ? path + '?' + query : path
 }
 
+export function originalPracticePath(filters: OriginalFilters) {
+  const path = originalPath('practice', filters)
+  return path + (path.includes('?') ? '&' : '?') + 'set=original'
+}
+
 export async function loadOriginalProblem(id: string, signal: AbortSignal, version?: number) {
   let request = supabase.from('original_problem_versions')
     .select(originalSummaryFields + ',statement,choices').eq('problem_id', id)

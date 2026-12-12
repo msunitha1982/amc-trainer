@@ -9,7 +9,7 @@ export function ProblemPage({ id }: { id: string }) {
   const meta = byId.get(id)
   if (!meta) return <p className="text-ink-2">Problem “{id}” was not found.</p>
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="mx-auto max-w-2xl">
       <ProblemCard key={meta.id} meta={meta} onNext={() => navigate('practice')} nextLabel="Practice more" />
     </div>
   )

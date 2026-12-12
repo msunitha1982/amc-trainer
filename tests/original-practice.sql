@@ -3,11 +3,11 @@
 begin;
 set local plpgsql.check_asserts = on;
 
-insert into auth.users (id, is_anonymous) values
-  ('00000000-0000-4000-8000-000000000101', true),
-  ('00000000-0000-4000-8000-000000000102', false),
-  ('00000000-0000-4000-8000-000000000103', true),
-  ('00000000-0000-4000-8000-000000000104', false);
+insert into auth.users (id, email, email_confirmed_at, is_anonymous) values
+  ('00000000-0000-4000-8000-000000000101', 'learner-101@example.test', now(), false),
+  ('00000000-0000-4000-8000-000000000102', 'learner-102@example.test', now(), false),
+  ('00000000-0000-4000-8000-000000000103', 'learner-103@example.test', now(), false),
+  ('00000000-0000-4000-8000-000000000104', 'learner-104@example.test', now(), false);
 
 insert into public.original_problem_versions
   (problem_id, version, family_id, title, primary_topic, contests, difficulty, statement, choices)

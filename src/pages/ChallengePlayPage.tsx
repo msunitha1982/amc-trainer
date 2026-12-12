@@ -77,6 +77,26 @@ export function ChallengePlayPage({ id }: { id: string }) {
   const shareUrl = `${location.origin}${location.pathname}#/c/${ch.id}`
   const current = playing !== null ? byId.get(ch.problem_ids[playing]) : undefined
 
+  if (current && playing !== null) {
+    return (
+      <div className="mx-auto max-w-2xl">
+        <p className="mb-6 text-sm text-ink-3">Problem {playing + 1} of {ch.problem_ids.length} · <button type="button" className="hover:text-ink" onClick={() => setIndex(null)}>Back to results</button></p>
+        <ProblemCard
+          key={current.id}
+          meta={current}
+          challengeId={ch.id}
+          onResult={() => void load()}
+          onNext={() => {
+            const nxt = ch.problem_ids.findIndex((p, i) => i > playing && !myDone.has(p) && p !== current.id)
+            setIndex(nxt >= 0 ? nxt : null)
+            window.scrollTo(0, 0)
+          }}
+          nextLabel="Next in challenge"
+        />
+      </div>
+    )
+  }
+
   return (
     <div className="mx-auto max-w-3xl space-y-10">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -102,22 +122,7 @@ export function ChallengePlayPage({ id }: { id: string }) {
       </div>
       {error2 && <ErrorNote>{error2}</ErrorNote>}
 
-      {current && playing !== null ? (
-        <div>
-          <p className="mb-6 text-sm text-ink-3">Problem {playing + 1} of {ch.problem_ids.length} · <button type="button" className="hover:text-ink" onClick={() => setIndex(null)}>Back to results</button></p>
-          <ProblemCard
-            key={current.id}
-            meta={current}
-            challengeId={ch.id}
-            onResult={() => void load()}
-            onNext={() => {
-              const nxt = ch.problem_ids.findIndex((p, i) => i > playing && !myDone.has(p) && p !== current.id)
-              setIndex(nxt >= 0 ? nxt : null)
-            }}
-            nextLabel="Next in challenge"
-          />
-        </div>
-      ) : firstOpen >= 0 ? (
+      {firstOpen >= 0 ? (
         <div className="flex flex-wrap items-center gap-4">
           <Button onClick={() => setIndex(firstOpen)}>{myDone.size === 0 ? 'Start' : 'Continue'}</Button>
           <span className="text-sm text-ink-2">

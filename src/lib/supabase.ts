@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js'
+import { createClient, type User } from '@supabase/supabase-js'
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from '../config.ts'
 
 /**
@@ -17,6 +17,9 @@ export const authRedirect: { type: string | null; error: string | null } | null 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' },
 })
+
+export const hasVerifiedEmail = (user: User | null | undefined) =>
+  Boolean(user && !user.is_anonymous && user.email?.trim() && user.email_confirmed_at)
 
 /** Public URL of an uploaded profile picture. */
 export const avatarSrc = (path: string | null | undefined) =>
@@ -79,7 +82,6 @@ export function errorMessage(err: unknown): string {
   if (!err) return 'Something went wrong'
   if (typeof err === 'object' && 'message' in err && typeof (err as { message: unknown }).message === 'string') {
     const m = (err as { message: string }).message
-    if (/anonymous sign-ins are disabled/i.test(m)) return 'Guest play is not enabled on the server yet.'
     if (/email not confirmed/i.test(m)) return 'Confirm your email first. Check your inbox (and spam), or resend the link below.'
     if (/rate limit/i.test(m)) return 'Too many emails sent recently. Wait a bit before trying again.'
     if (/failed to fetch/i.test(m)) return 'Network error. Check your connection and try again.'
