@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useStore } from '../lib/store.tsx'
 import { errorMessage, supabase } from '../lib/supabase.ts'
 import { LETTERS, type Segment } from '../lib/types.ts'
+import { checkUnsavedAnswer, revealUnsavedSolution } from '../lib/unsavedPractice.ts'
 import { Formula, SegmentsView } from './MathText.tsx'
 import { PracticeSignIn } from './PracticeSignIn.tsx'
 import { Button, cx, ErrorNote, Spinner } from './ui.tsx'
@@ -14,7 +15,7 @@ interface Choice {
 export interface SessionActions {
   loading: boolean
   finalQuestion: boolean
-  move: (action: 'next' | 'skip' | 'finish') => void
+  move: (action: 'next' | 'finish') => void
 }
 
 interface ProblemProps {
@@ -58,20 +59,22 @@ function ReadOnlyChoices({ choices }: { choices: Choice[] }) {
 export function OriginalProblemPractice(props: ProblemProps) {
   const { authReady, canSaveProgress, session } = useStore()
 
-  if (!authReady || !canSaveProgress || !session) {
+  if (!authReady) {
     return (
       <div className="mt-6">
         <ReadOnlyChoices choices={props.choices} />
-        {authReady ? <div className="mt-5"><PracticeSignIn /></div> : <Spinner label="Loading practice" />}
+        <Spinner label="Loading practice" />
       </div>
     )
   }
 
-  return <AttemptForm key={props.problemId + '/' + props.version + '/' + session.user.id} {...props} />
+  const userId = canSaveProgress ? session?.user.id : undefined
+  return <AttemptForm key={props.problemId + '/' + props.version + '/' + (userId ?? 'unsaved')} {...props} saveProgress={!!userId} />
 }
 
-function AttemptForm({ problemId, version, choices, sessionActions }: ProblemProps) {
-  const [saved, setSaved] = useState<SavedAttempt | null | undefined>(undefined)
+function AttemptForm({ problemId, version, choices, sessionActions, saveProgress }: ProblemProps & { saveProgress: boolean }) {
+  const [saved, setSaved] = useState<SavedAttempt | null | undefined>(saveProgress ? undefined : null)
+  const [ticket] = useState(() => saveProgress ? undefined : crypto.randomUUID())
   const [loadFailed, setLoadFailed] = useState(false)
   const [loadCount, setLoadCount] = useState(0)
   const [choice, setChoice] = useState('')
@@ -85,6 +88,7 @@ function AttemptForm({ problemId, version, choices, sessionActions }: ProblemPro
   const busyWithSession = !!busy || !!sessionActions?.loading
 
   useEffect(() => {
+    if (!saveProgress) return
     const controller = new AbortController()
     async function load() {
       try {
@@ -102,7 +106,7 @@ function AttemptForm({ problemId, version, choices, sessionActions }: ProblemPro
     }
     void load()
     return () => controller.abort()
-  }, [loadCount, problemId, version])
+  }, [loadCount, problemId, version, saveProgress])
 
   useEffect(() => {
     if (solution) solutionHeading.current?.focus()
@@ -111,11 +115,16 @@ function AttemptForm({ problemId, version, choices, sessionActions }: ProblemPro
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!choice || busyWithSession || saved === undefined || locked || choice === saved?.choice_id) return
-    const requestId = retryId ?? crypto.randomUUID()
     setBusy('submit')
     setError(null)
-    setRetryId(requestId)
     try {
+      if (ticket) {
+        const attempt = await checkUnsavedAnswer(ticket, problemId, version, choice, saved?.attempt_number ?? 0)
+        setSaved({ ...attempt, choice_id: choice, assisted: false, solution_revealed: false, hint_count: 0, hints_revealed: 0 })
+        return
+      }
+      const requestId = retryId ?? crypto.randomUUID()
+      setRetryId(requestId)
       const { data, error } = await supabase.rpc('submit_original_answer', {
         p_problem_id: problemId,
         p_version: version,
@@ -145,9 +154,9 @@ function AttemptForm({ problemId, version, choices, sessionActions }: ProblemPro
     setBusy('reveal')
     setError(null)
     try {
-      const { data, error } = await supabase.rpc('reveal_original_solution', {
-        p_problem_id: problemId, p_version: version,
-      })
+      const { data, error } = await (ticket
+        ? revealUnsavedSolution(ticket, problemId, version)
+        : supabase.rpc('reveal_original_solution', { p_problem_id: problemId, p_version: version }))
       if (error) throw error
       if (!data) throw new Error('Could not load the worked solution. Try again.')
       setSolution(data as Solution)
@@ -237,9 +246,6 @@ function AttemptForm({ problemId, version, choices, sessionActions }: ProblemPro
             </Button>
           )}
           {!solution && next}
-          {sessionActions && !locked && (
-            <Button variant="quiet" disabled={busyWithSession || !!retryId} onClick={() => sessionActions.move('skip')}>Skip</Button>
-          )}
           {saved && !locked && (savedHintsHidden || saved.hints_revealed < saved.hint_count) && (
             <Button variant="quiet" disabled={busyWithSession || !!retryId}
               onClick={() => void showHint(saved.hints_revealed + (savedHintsHidden ? 0 : 1))}>
@@ -272,7 +278,8 @@ function AttemptForm({ problemId, version, choices, sessionActions }: ProblemPro
         </section>
       )}
       {solution && next && <div className="mt-5">{next}</div>}
-      {sessionActions && !sessionActions.finalQuestion && (
+      {ticket && saved && <p className="mt-4"><PracticeSignIn quiet /></p>}
+      {sessionActions && locked && !sessionActions.finalQuestion && (
         <details className="mt-7 border-t border-line pt-3 text-sm text-ink-2">
           <summary className="w-fit cursor-pointer py-2 hover:text-ink">Session options</summary>
           <Button variant="quiet" disabled={busyWithSession || !!retryId} onClick={() => sessionActions.move('finish')}>

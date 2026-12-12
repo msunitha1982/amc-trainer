@@ -6,6 +6,7 @@ import { useStore } from '../lib/store.tsx'
 import { errorMessage, supabase, type SubmitResult } from '../lib/supabase.ts'
 import { tagLabel } from '../lib/taxonomy.ts'
 import { LETTERS, refLabel, testLabel, type Letter, type ProblemMeta, type Segment, type Statement } from '../lib/types.ts'
+import { checkUnsavedAnswer, revealUnsavedSolution } from '../lib/unsavedPractice.ts'
 import { Formula, SegmentsView } from './MathText.tsx'
 import { PracticeSignIn } from './PracticeSignIn.tsx'
 import { Button, cx, Difficulty, ErrorNote, linkCls, Spinner } from './ui.tsx'
@@ -14,7 +15,6 @@ interface Props {
   meta: ProblemMeta
   challengeId?: string
   onNext?: () => void
-  onSkip?: () => void
   nextLabel?: string
   /** Called after every graded submission. */
   onResult?: (r: SubmitResult) => void
@@ -35,12 +35,15 @@ interface ArchiveAttempt {
 }
 
 /** Wiki solutions, fetched from the server only after the player has answered (they reveal the answer). */
-function Solutions({ meta, onReveal }: { meta: ProblemMeta; onReveal: () => void }) {
+function Solutions({ meta, ticket, onReveal }: { meta: ProblemMeta; ticket?: string; onReveal: () => void }) {
   const [sols, setSols] = useState<Solution[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
     let alive = true
-    supabase.rpc('get_solutions', { p_problem_id: meta.id }).then(({ data, error: e }) => {
+    const request = ticket
+      ? revealUnsavedSolution(ticket, meta.id, null)
+      : supabase.rpc('get_solutions', { p_problem_id: meta.id })
+    request.then(({ data, error: e }) => {
       if (!alive) return
       if (e) setError(errorMessage(e))
       else {
@@ -51,7 +54,7 @@ function Solutions({ meta, onReveal }: { meta: ProblemMeta; onReveal: () => void
     return () => {
       alive = false
     }
-  }, [meta.id, onReveal])
+  }, [meta.id, ticket, onReveal])
   return (
     <section className="mt-10 border-t border-line pt-6" aria-label="Solutions">
       <div className="mb-2 flex items-baseline justify-between gap-4">
@@ -73,19 +76,24 @@ function Solutions({ meta, onReveal }: { meta: ProblemMeta; onReveal: () => void
   )
 }
 
-export function ProblemCard({ meta, challengeId, onNext, onSkip, nextLabel = 'Next problem', onResult }: Props) {
-  const { progress, live, authReady, canSaveProgress, session, ensureUser, recordResult, toggleBookmark } = useStore()
+export function ProblemCard(props: Props) {
+  const { canSaveProgress, session } = useStore()
+  const userId = canSaveProgress ? session?.user.id : undefined
+  return <ArchivePractice key={userId ?? 'unsaved'} {...props} userId={userId} />
+}
+
+function ArchivePractice({ meta, challengeId, onNext, nextLabel = 'Next problem', onResult, userId }: Props & { userId?: string }) {
+  const { progress, live, authReady, ensureUser, recordResult, toggleBookmark } = useStore()
   const [stmt, setStmt] = useState<Statement | null | undefined>(undefined)
   const [choice, setChoice] = useState<Letter | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [showSolutionsFor, setShowSolutionsFor] = useState<string | null>(null)
-  const [attemptState, setAttemptState] = useState<{ owner: string; attempt: ArchiveAttempt | null } | null>(null)
+  const [showSolutions, setShowSolutions] = useState(false)
+  const [saved, setSaved] = useState<ArchiveAttempt | null | undefined>(userId ? undefined : null)
   const [lookupError, setLookupError] = useState(false)
   const [reloadCount, setReloadCount] = useState(0)
   const heading = useRef<HTMLHeadingElement>(null)
-  const userId = canSaveProgress ? session?.user.id : undefined
-  const showSolutions = !!userId && showSolutionsFor === userId
+  const [ticket] = useState(() => userId ? undefined : crypto.randomUUID())
 
   useEffect(() => {
     // Callers key this component by problem id, so state starts fresh for each problem.
@@ -107,52 +115,57 @@ export function ProblemCard({ meta, challengeId, onNext, onSkip, nextLabel = 'Ne
     return data as ArchiveAttempt | null
   }, [meta.id])
 
-  const rememberAttempt = useCallback((owner: string, attempt: ArchiveAttempt | null) => {
-    setAttemptState((previous) => previous?.owner === owner &&
-      ((previous.attempt?.total ?? 0) > (attempt?.total ?? 0) || previous.attempt?.solution_revealed)
-      ? previous : { owner, attempt })
+  const rememberAttempt = useCallback((attempt: ArchiveAttempt | null) => {
+    setSaved((previous) => (previous?.total ?? 0) > (attempt?.total ?? 0) || previous?.solution_revealed
+      ? previous : attempt)
   }, [])
 
   const markRevealed = useCallback(() => {
-    setAttemptState((previous) => previous?.owner === userId && previous?.attempt
-      ? { owner: previous.owner, attempt: { ...previous.attempt, solution_revealed: true, solution_locked: true } }
+    setSaved((previous) => previous
+      ? { ...previous, solution_revealed: true, solution_locked: true }
       : previous)
-  }, [userId])
+  }, [])
 
   useEffect(() => {
     if (!userId) return
     const controller = new AbortController()
     void readAttempt(controller.signal).then((attempt) => {
-      if (!controller.signal.aborted) rememberAttempt(userId, attempt)
+      if (!controller.signal.aborted) rememberAttempt(attempt)
     }).catch(() => {
       if (!controller.signal.aborted) setLookupError(true)
     })
     return () => controller.abort()
   }, [readAttempt, reloadCount, rememberAttempt, userId])
 
-  const saved = attemptState?.owner === userId ? attemptState?.attempt : null
-  const ready = authReady && !!userId && attemptState?.owner === userId
+  const ready = authReady && saved !== undefined
   const closed = showSolutions || !!saved?.solution_locked || !!saved?.correct || (saved?.total ?? 0) >= 2
   const bookmarked = progress.bookmarks.has(meta.id)
 
   const submit = useCallback(async () => {
-    if (!choice || busy || !ready || closed || choice === saved?.choice) return
+    if (!stmt || !choice || busy || !ready || closed || choice === saved?.choice) return
     setBusy(true)
     setError(null)
     try {
-      const owner = await ensureUser()
+      const previous = saved?.total ?? 0
+      if (ticket) {
+        const result = await checkUnsavedAnswer(ticket, meta.id, null, choice, previous)
+        rememberAttempt({ ...result, choice, total: result.attempt_number, solution_revealed: false, solution_locked: false })
+        if (!result.correct) setChoice(null)
+        return
+      }
+      await ensureUser()
       const { data, error: err } = await supabase.rpc('submit_answer', {
         p_problem_id: meta.id,
         p_choice: choice,
         ...(challengeId ? { p_challenge_id: challengeId } : {}),
       })
       if (err) {
-        if (err.code === 'PT409') rememberAttempt(owner, await readAttempt())
+        if (err.code === 'PT409') rememberAttempt(await readAttempt())
         throw err
       }
       const r = data as SubmitResult
-      const total = (saved?.total ?? 0) + 1
-      rememberAttempt(owner, {
+      const total = previous + 1
+      rememberAttempt({
         choice, correct: r.correct, attempt_number: total, total, solution_revealed: false, solution_locked: false,
       })
       if (!r.correct) setChoice(null)
@@ -163,7 +176,7 @@ export function ProblemCard({ meta, challengeId, onNext, onSkip, nextLabel = 'Ne
     } finally {
       setBusy(false)
     }
-  }, [choice, busy, ready, closed, saved, ensureUser, meta.id, challengeId, readAttempt, recordResult, rememberAttempt, onResult])
+  }, [stmt, choice, busy, ready, closed, saved, ticket, ensureUser, meta.id, challengeId, readAttempt, recordResult, rememberAttempt, onResult])
 
   // Keyboard: A-E or 1-5 to choose, Enter to submit, N for next.
   useEffect(() => {
@@ -177,13 +190,13 @@ export function ProblemCard({ meta, challengeId, onNext, onSkip, nextLabel = 'Ne
       } else if (e.key === 'Enter' && choice && ready && !closed && !t.closest('button, a')) {
         e.preventDefault()
         void submit()
-      } else if (k === 'N' && saved && (closed || !onSkip) && onNext && !busy) {
+      } else if (k === 'N' && saved && closed && onNext && !busy) {
         onNext()
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [busy, choice, closed, ready, saved, submit, onNext, onSkip])
+  }, [busy, choice, closed, ready, saved, submit, onNext])
 
   const rating = ratingOf(meta, live)
   const [first, ...also] = meta.tests
@@ -251,28 +264,24 @@ export function ProblemCard({ meta, challengeId, onNext, onSkip, nextLabel = 'Ne
       )}
 
       <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2">
-        {authReady && !canSaveProgress && stmt && <PracticeSignIn archiveProblemId={meta.id} />}
-        {canSaveProgress && !closed && (
+        {!closed && (
           <Button className="min-h-11" onClick={submit} disabled={!ready || !choice || busy || !stmt || choice === saved?.choice}>
             {busy ? 'Checking…' : 'Check answer'}
           </Button>
         )}
         {closed && onNext && !showSolutions && <Button className="min-h-11" onClick={onNext} disabled={busy}>{nextLabel}</Button>}
-        {!closed && onSkip && <Button variant="quiet" onClick={onSkip} disabled={busy}>Skip</Button>}
-        {!closed && !onSkip && saved && onNext && (
-          <Button variant="quiet" onClick={onNext} disabled={busy}>{nextLabel}</Button>
-        )}
         {saved && !showSolutions && (
-          <Button variant="quiet" disabled={busy} onClick={() => setShowSolutionsFor(userId ?? null)}>
+          <Button variant="quiet" disabled={busy} onClick={() => setShowSolutions(true)}>
             {saved.solution_locked || saved.correct || closed ? 'View solution' : 'Reveal solution'}
           </Button>
         )}
       </div>
 
-      {showSolutions && <Solutions meta={meta} onReveal={markRevealed} />}
+      {showSolutions && <Solutions meta={meta} ticket={ticket} onReveal={markRevealed} />}
       {showSolutions && onNext && (
         <div className="mt-5"><Button className="min-h-11" onClick={onNext}>{nextLabel}</Button></div>
       )}
+      {!userId && saved && <p className="mt-4"><PracticeSignIn archiveProblemId={meta.id} quiet /></p>}
 
       <details className="mt-7 border-t border-line pt-3 text-sm text-ink-2">
         <summary className="w-fit cursor-pointer py-2 hover:text-ink">Problem details</summary>
@@ -283,7 +292,7 @@ export function ProblemCard({ meta, challengeId, onNext, onSkip, nextLabel = 'Ne
         </p>
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
           <a href={meta.url} target="_blank" rel="noreferrer" className={linkCls}>Source and attribution</a>
-          {canSaveProgress && (
+          {userId && (
             <button type="button" aria-pressed={bookmarked} className={linkCls}
               onClick={() => toggleBookmark(meta.id).catch((e) => setError(errorMessage(e)))}>
               {bookmarked ? 'Bookmarked' : 'Bookmark'}

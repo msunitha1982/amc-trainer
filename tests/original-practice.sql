@@ -7,7 +7,8 @@ insert into auth.users (id, email, email_confirmed_at, is_anonymous) values
   ('00000000-0000-4000-8000-000000000101', 'learner-101@example.test', now(), false),
   ('00000000-0000-4000-8000-000000000102', 'learner-102@example.test', now(), false),
   ('00000000-0000-4000-8000-000000000103', 'learner-103@example.test', now(), false),
-  ('00000000-0000-4000-8000-000000000104', 'learner-104@example.test', now(), false);
+  ('00000000-0000-4000-8000-000000000104', 'learner-104@example.test', now(), false),
+  ('00000000-0000-4000-8000-000000000105', 'learner-105@example.test', now(), false);
 
 insert into public.original_problem_versions
   (problem_id, version, family_id, title, primary_topic, contests, difficulty, statement, choices)
@@ -24,11 +25,37 @@ select private.publish_original_problem('original-practice-test', 1, 'Fixture re
 
 set local role anon;
 do $$
+declare
+  ticket constant uuid := '00000000-0000-4000-8000-000000000400';
 begin
-  perform public.get_original_attempt('original-practice-test', 1);
-  raise exception 'Unexpected anonymous access';
-exception when insufficient_privilege then
-  null;
+  begin
+    perform public.get_original_attempt('original-practice-test', 1);
+    raise exception 'Unexpected anonymous access';
+  exception when insufficient_privilege then
+    null;
+  end;
+  begin
+    perform public.check_unsaved_answer(ticket, 'original-practice-test', 2, 'first', 0);
+    raise exception 'Unexpected access to a draft';
+  exception when no_data_found then
+    null;
+  end;
+  begin
+    perform public.check_unsaved_answer(ticket, 'original-practice-test', 1, 'unknown', 0);
+    raise exception 'Unexpected grading of an invalid choice';
+  exception when invalid_parameter_value then
+    null;
+  end;
+  assert public.check_unsaved_answer(ticket, 'original-practice-test', 1, 'first', 0)
+    = '{"attempt_number":1,"correct":false}'::jsonb, 'Guest check only returns correctness and try number';
+  assert public.reveal_unsaved_solution(ticket, 'original-practice-test', 1)
+    @> '{"correct_choice_id":"second"}'::jsonb, 'Guests can see the worked solution after answering';
+  begin
+    perform public.check_unsaved_answer(ticket, 'original-practice-test', 1, 'second', 1);
+    raise exception 'Unexpected guest answer after solution reveal';
+  exception when sqlstate 'PT409' then
+    null;
+  end;
 end
 $$;
 reset role;
@@ -173,22 +200,28 @@ set local request.jwt.claim.sub = '00000000-0000-4000-8000-000000000104';
 do $$
 declare
   other_session constant uuid := '00000000-0000-4000-8000-000000000301';
-  skip_session constant uuid := '00000000-0000-4000-8000-000000000302';
   solve_session constant uuid := '00000000-0000-4000-8000-000000000303';
   answer_request constant uuid := '00000000-0000-4000-8000-000000000201';
+  action text;
 begin
   assert public.get_original_session() is null, 'Sessions are private to their owner';
   begin
-    perform public.advance_original_session(other_session, 0, 'skip');
+    perform public.advance_original_session(other_session, 0, 'next');
     raise exception 'Unexpected advance of another learner''s session';
   exception when no_data_found then
     null;
   end;
-  perform public.start_original_session(skip_session, null, null);
-  assert public.advance_original_session(skip_session, 0, 'skip') @> '{"finished":true,"outcomes":["skipped"]}'::jsonb,
-    'Skipping records a distinct outcome';
-  assert public.get_original_attempt('original-practice-test', 1) is null, 'Skipping consumes no tries';
   perform public.start_original_session(solve_session, null, null);
+  foreach action in array array['skip', 'finish'] loop
+    begin
+      perform public.advance_original_session(solve_session, 0, action);
+      raise exception 'Unexpected bypass of an unanswered problem';
+    exception when invalid_parameter_value then
+      null;
+    end;
+  end loop;
+  assert public.get_original_session() @> '{"finished":false,"outcomes":[]}'::jsonb,
+    'The unanswered question stays in place';
   assert public.submit_original_answer('original-practice-test', 1, 'second', answer_request, 0)
     @> '{"attempt_number":1,"correct":true}'::jsonb, 'Correctness on the first try is recorded';
   assert public.advance_original_session(solve_session, 0, 'finish') @> '{"finished":true,"outcomes":["first"]}'::jsonb,
@@ -196,12 +229,21 @@ begin
 end
 $$;
 
-set local request.jwt.claim.sub = '00000000-0000-4000-8000-000000000102';
+set local request.jwt.claim.sub = '00000000-0000-4000-8000-000000000105';
+select public.start_original_session('00000000-0000-4000-8000-000000000304', '10', 'algebra.systems');
 
 reset role;
 select private.publish_original_problem('original-practice-test', 2, 'Fixture reviewer', 'Test fixture');
 
 set local role authenticated;
+do $$
+begin
+  assert public.advance_original_session('00000000-0000-4000-8000-000000000304', 0, 'finish')
+    @> '{"finished":true,"outcomes":[]}'::jsonb, 'A session can close when its current question is withdrawn';
+end
+$$;
+
+set local request.jwt.claim.sub = '00000000-0000-4000-8000-000000000102';
 do $$
 begin
   assert public.get_original_attempt('original-practice-test', 1) is not null, 'Historical results keep their version';

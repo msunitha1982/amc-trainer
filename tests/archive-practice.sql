@@ -13,6 +13,78 @@ insert into private.answers (problem_id, answer) values
   ('archive-practice-reveal-test', 'B'), ('archive-practice-limit-test', 'B'), ('archive-practice-solve-test', 'B');
 insert into private.solutions (problem_id, solutions) values
   ('archive-practice-reveal-test', '[{"h":"Solution","s":[{"t":"text","v":"Test solution."}]}]');
+insert into private.unsaved_practice_tickets (id, problem_id, attempts, expires_at)
+  values ('00000000-0000-4000-8000-000000000412', 'archive-practice-reveal-test', 1, now() - interval '1 second');
+
+set local role anon;
+do $$
+declare
+  reveal_ticket constant uuid := '00000000-0000-4000-8000-000000000410';
+  two_try_ticket constant uuid := '00000000-0000-4000-8000-000000000411';
+  expired_ticket constant uuid := '00000000-0000-4000-8000-000000000412';
+begin
+  begin
+    perform public.reveal_unsaved_solution(reveal_ticket, 'archive-practice-reveal-test', null);
+    raise exception 'Unexpected solution without an attempt';
+  exception when insufficient_privilege then
+    null;
+  end;
+  begin
+    perform public.reveal_unsaved_solution(expired_ticket, 'archive-practice-reveal-test', null);
+    raise exception 'Unexpected solution from an expired ticket';
+  exception when insufficient_privilege then
+    null;
+  end;
+  begin
+    perform 1 from private.unsaved_practice_tickets;
+    raise exception 'Unexpected direct access to practice tickets';
+  exception when insufficient_privilege then
+    null;
+  end;
+  assert public.check_unsaved_answer(reveal_ticket, 'archive-practice-reveal-test', null, 'A', 0)
+    = '{"attempt_number":1,"correct":false}'::jsonb, 'First guest answer returns limited feedback';
+  begin
+    perform public.check_unsaved_answer(reveal_ticket, 'archive-practice-reveal-test', null, 'B', 0);
+    raise exception 'Unexpected additional attempt from a stale first check';
+  exception when sqlstate 'PT409' then
+    null;
+  end;
+  begin
+    perform public.check_unsaved_answer(reveal_ticket, 'archive-practice-solve-test', null, 'B', 1);
+    raise exception 'Unexpected attempt on a question with a different ticket';
+  exception when sqlstate 'PT409' then
+    null;
+  end;
+  assert jsonb_array_length(public.reveal_unsaved_solution(reveal_ticket, 'archive-practice-reveal-test', null)) = 1,
+    'A guest can read the solution after one attempt';
+  begin
+    perform public.check_unsaved_answer(reveal_ticket, 'archive-practice-reveal-test', null, 'B', 1);
+    raise exception 'Unexpected second attempt after a reveal';
+  exception when sqlstate 'PT409' then
+    null;
+  end;
+  perform public.check_unsaved_answer(two_try_ticket, 'archive-practice-solve-test', null, 'A', 0);
+  assert public.check_unsaved_answer(two_try_ticket, 'archive-practice-solve-test', null, 'B', 1)
+    = '{"attempt_number":2,"correct":true}'::jsonb, 'A guest can get a correct answer on the second try';
+  begin
+    perform public.check_unsaved_answer(two_try_ticket, 'archive-practice-solve-test', null, 'C', 1);
+    raise exception 'Unexpected third guest submission';
+  exception when sqlstate 'PT409' then
+    null;
+  end;
+end
+$$;
+reset role;
+
+do $$
+begin
+  assert not exists (select 1 from public.attempts where problem_id like 'archive-practice-%-test'),
+    'Guest activity leaves no attempt history';
+  assert not exists (
+    select 1 from public.problems where id like 'archive-practice-%-test' and (attempts > 0 or solves > 0)
+  ), 'Guest activity leaves ratings and statistics alone';
+end
+$$;
 
 set local role authenticated;
 set local request.jwt.claim.sub = '00000000-0000-4000-8000-000000000401';

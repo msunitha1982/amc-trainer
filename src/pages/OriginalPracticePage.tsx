@@ -29,6 +29,9 @@ export function OriginalPracticePage({ query }: { query: URLSearchParams }) {
           <>
             <h1 className="mb-4 text-xl font-semibold">Practice set</h1>
             <PracticeSignIn />
+            <p className="mt-4 text-sm text-ink-2">
+              For practice without an account, <a href={href('problems')} className={linkCls}>pick a question from the Problem Bank</a>.
+            </p>
           </>
         )}
     </div>
@@ -81,7 +84,7 @@ function AccountPractice({ query }: { query: URLSearchParams }) {
     }
   }
 
-  async function move(action: 'next' | 'skip' | 'finish') {
+  async function move(action: 'next' | 'finish') {
     if (!practice || practice.finished || busy) return
     setBusy(true)
     setError(null)
@@ -165,8 +168,7 @@ function SessionQuestion({ item, actions }: { item: Item; actions: SessionAction
       <ErrorNote>{failed ? 'Could not load this question.' : 'This question is no longer available.'}</ErrorNote>
       <div className="flex flex-wrap gap-3">
         {failed && <Button variant="secondary" onClick={() => { setFailed(false); setLoadCount((n) => n + 1) }}>Try again</Button>}
-        <Button variant="secondary" disabled={actions.loading} onClick={() => actions.move('skip')}>Skip question</Button>
-        <Button variant="quiet" disabled={actions.loading} onClick={() => actions.move('finish')}>End session</Button>
+        {!failed && <Button variant="quiet" disabled={actions.loading} onClick={() => actions.move('finish')}>End session</Button>}
       </div>
     </div>
   )
@@ -178,7 +180,7 @@ function SessionSummary({ practice }: { practice: PracticeSession }) {
     ['Correct on the first try', count('first')],
     ['Correct on the second try', count('second') + count('second_with_hint')],
     ['Missed', count('missed')],
-    ['Skipped', count('skipped')],
+    ...(count('skipped') ? [['Skipped', count('skipped')] as const] : []),
     ['Unfinished', practice.items.length - practice.outcomes.length],
   ] as const
   const assisted = count('second_with_hint')

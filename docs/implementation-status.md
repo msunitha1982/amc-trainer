@@ -66,12 +66,12 @@ Disposable PostgreSQL checks covered draft visibility, publishing permissions, v
 
 ## M2 practice sessions and two-try grading
 
-- Learners with verified email accounts can submit choices from the Problem Bank. Supabase grades the exact published problem version and saves private attempt history independently of archive ratings.
+- Anyone can answer archive and original Problem Bank questions and view worked solutions. Verified email accounts save private attempt history. Signed-out practice leaves no history, ratings, streaks, bookmarks, or challenge results. A temporary database ticket records only a question's try count and lock state to enforce the same limits. The browser discards it on leaving the question or reloading, and the database expires it after two hours.
 - Reloading restores the latest attempt for the active account and version. Retransmitting the same submission or submitting from a stale tab does not add an extra attempt.
 - Each question allows two tries. A correct first answer, the second answer, or an explicit solution reveal closes the question. Database checks enforce the same limits across tabs and after reload.
 - The original bank can offer up to three editorial hints between the two tries. Hints are fetched individually in order. A correct second try can record hint use separately.
-- **Practice this set** in the Problem Bank starts a session of up to five unseen published original problems filtered by AMC track and subtopic. Supabase persists the question versions, skips, current position, and final totals. The summary distinguishes solves on each try, misses, skips, and unfinished questions.
-- **Practice** is the single navigation entry. Filters have their own screen. Problem metadata, links, and secondary controls are tucked away while solving.
+- **Practice this set** in the Problem Bank starts a saved session of up to five unseen published original problems filtered by AMC track and subtopic. Supabase persists the question versions, current position, and final totals. Recent sessions require a completed question before moving forward. The summary distinguishes solves on each try, misses, and unfinished questions. Earlier skip outcomes remain visible in historical summaries.
+- Practice, Challenges, Daily Problem, and Leaderboard are directly accessible from the header. The sun or moon switches themes, and one Menu contains secondary pages. Practice settings collapse below the current archive question, and filter changes apply to the next question.
 - A database trigger rejects new accounts without email and a second guard checks the persisted verification status before saving attempts, bookmarks, sessions, and related progress. Existing guest accounts retain their data and can verify an email to resume.
 - Archive questions use the same two-try cap and record solution access through their existing solution endpoint. Historical misses with a stored solution are conservatively locked because the old interface automatically opened solutions after a miss.
 
@@ -83,7 +83,7 @@ psql "$SUPABASE_DB_URL" -X -f tests/archive-practice.sql
 psql "$SUPABASE_DB_URL" -X -f tests/email-progress.sql
 ```
 
-All 55 Vitest tests, lint, and the production build passed. The SQL suites covered the release migration, verified-email requirements, and progress rules using disposable PostgreSQL. Chromium checked the focused mobile layout, sign-in return, blocked unverified accounts, session navigation, hints, and solution locks using a local auth and RPC adapter. The Pages workflow applies the hosted Supabase migrations before publishing.
+All 55 Vitest tests, lint, and the production build passed. The SQL suites covered the release migration, verified-email requirements, ticket expiration, two-try and solution limits, and enforced question completion using disposable PostgreSQL. Chromium checked the top bar at widths from 320 to 1024 pixels, the theme switch, collapsible settings, guest archive and original problem solving, and verified progress across reloads. The Pages workflow applies the hosted Supabase migrations before publishing.
 
 ### Remaining roadmap
 
@@ -91,7 +91,7 @@ All 55 Vitest tests, lint, and the production build passed. The SQL suites cover
 | --- | --- |
 | M0 Audit | Baseline above. Existing tests cover parsing, filters, and Glicko math. |
 | M1 Core content | Original catalog, version storage, draft importer, and operator publication are implemented. An editorial UI and prerequisite graph remain. |
-| M2 Practice | Original topic sessions, progress resumption, skip, summaries, progressive hints, and the two-try rule are implemented. Hosted validation and a human-reviewed release bank remain. |
+| M2 Practice | Signed-out solving, account-based progress, original topic sessions, summaries, progressive hints, and enforced completion with up to two tries are implemented. A human-reviewed release bank remains. |
 | M3 Adaptation | Existing Glicko recommendations and profile stats are available. Add independent skill evidence, explainable selection, mastery, and scheduled review. |
 | M4 Contest training | Add exam attempts, deadlines, blank scoring, and reports using approved content. |
 | M5 Progression | Extend existing badges with server-owned XP, titles, and ownership checks. |
