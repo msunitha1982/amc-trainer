@@ -57,6 +57,12 @@ select to_regclass('private.duels') is null as apply_live_challenges \gset
 select to_regclass('private.app_admins') is null as apply_administration \gset
 \if :apply_administration
 \ir migrations/20261031000021_administration.sql
+\endif
+
+-- The original installation may have completed without a verified owner.
+-- A prior grant permanently closes bootstrap, even after role revocation.
+select not exists (select from private.app_admins) and not exists (select from private.admin_events where action = 'grant_admin') as provision_owner \gset
+\if :provision_owner
 \ir provision-owner.sql
 \endif
 
