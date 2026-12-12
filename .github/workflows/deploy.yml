@@ -62,56 +62,77 @@ jobs:
       - name: Apply and verify the learning schema
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-          PGSSLMODE: require
           PGCONNECT_TIMEOUT: '15'
         run: |
           python3 - <<'PY'
           import os
+          import re
+          import subprocess
           import sys
           from urllib.parse import parse_qs, unquote, urlsplit
 
-          def fail(message):
-              print("::error title=Learning database configuration::" + message, flush=True)
+          def fail(message, phase="configuration"):
+              print(f"::error title=Learning database {phase}::{message}", flush=True)
               sys.exit(1)
 
-          value = os.environ.get("SUPABASE_DB_URL")
+          value = os.environ.pop("SUPABASE_DB_URL", "").strip()
           if not value:
               fail("Set the SUPABASE_DB_URL repository secret to the AMC Trainer Supabase database URL.")
+          scheme, _, address = value.partition("://")
+          user_info, separator, server = address.rpartition("@")
+          user_text, _, password_text = user_info.partition(":")
           try:
-              url = urlsplit(value)
+              url = urlsplit("//" + server)
               project = "utbollibgwaroqnynial"
               pooler = (url.hostname or "").endswith(".pooler.supabase.com")
-              user = unquote(url.username or "")
+              user = unquote(user_text)
               direct = url.hostname == "db." + project + ".supabase.co"
-              if url.scheme not in ("postgres", "postgresql") or not (direct or (pooler and user == "postgres." + project)):
-                  fail("SUPABASE_DB_URL must target the AMC Trainer Supabase project.")
-              allowed_options = {"sslmode"}
-              options = parse_qs(url.query, keep_blank_values=True)
-              if options.keys() - allowed_options or options.get("sslmode", ["require"]) not in (
-                  ["require"], ["verify-ca"], ["verify-full"]
+              if scheme not in ("postgres", "postgresql") or not separator or not (
+                  direct or (pooler and user == "postgres." + project)
               ):
+                  fail("SUPABASE_DB_URL must target the AMC Trainer Supabase project.")
+              options = parse_qs(url.query, keep_blank_values=True)
+              sslmode = options.get("sslmode", ["require"])
+              if options.keys() - {"sslmode"} or sslmode not in (["require"], ["verify-ca"], ["verify-full"]):
                   fail("Use an encrypted Supabase connection URL without extra connection options.")
+              database = unquote(url.path.removeprefix("/")) or "postgres"
+              port = url.port or 5432
+              if database != "postgres" or url.fragment:
+                  fail("Use the Supabase connection URL for the postgres database.")
           except ValueError:
               fail("SUPABASE_DB_URL must be a valid Supabase connection URL.")
-          PY
-          db_errors=$(mktemp)
-          trap 'rm -f "$db_errors"' EXIT
-          if psql --no-psqlrc --single-transaction --set=VERBOSITY=verbose --dbname "$SUPABASE_DB_URL" --file supabase/release-learning.sql 2>"$db_errors"; then
-            exit 0
-          fi
-          python3 - "$db_errors" <<'PY'
-          import re
-          import sys
-          from pathlib import Path
 
-          detail = Path(sys.argv[1]).read_text(errors="replace")
+          try:
+              password = unquote(password_text, errors="strict")
+          except UnicodeError:
+              password = password_text
+          if chr(0) in password:
+              password = password_text
+          if not password or password == "[YOUR-PASSWORD]":
+              fail("Replace [YOUR-PASSWORD] in SUPABASE_DB_URL with the Supabase database password.")
+
+          authentication_error = r"password authentication failed|sasl authentication failed|no password supplied"
+          connection = dict(os.environ, PGHOST=url.hostname, PGPORT=str(port), PGUSER=user,
+                            PGDATABASE=database, PGSSLMODE=sslmode[0])
+          command = ["psql", "--no-psqlrc", "--no-password", "--single-transaction",
+                     "--set=VERBOSITY=verbose", "--file", "supabase/release-learning.sql"]
+          try:
+              result = subprocess.run(command, env=dict(connection, PGPASSWORD=password), stderr=subprocess.PIPE, text=True)
+              if result.returncode and password != password_text and re.search(authentication_error, result.stderr, re.IGNORECASE):
+                  # The password placeholder can be filled in with either a literal or URL-encoded password.
+                  result = subprocess.run(command, env=dict(connection, PGPASSWORD=password_text), stderr=subprocess.PIPE, text=True)
+          except FileNotFoundError:
+              fail("The GitHub runner could not find the PostgreSQL client.", "migration")
+          if result.returncode == 0:
+              sys.exit(0)
+
+          detail = result.stderr
           categories = [
-              (r"password authentication failed|sasl authentication failed|no password supplied", "Supabase rejected the database password."),
+              (authentication_error, "Supabase rejected the database password."),
               (r"tenant or user not found", "The Supabase pooler rejected the project or database user."),
               (r"network is unreachable|connection timed out|could not translate host name|connection refused", "The runner could not reach the database. Check that the connection string uses the Session pooler."),
               (r"invalid URI|invalid percent-encoded|missing .*=.* after|invalid connection option", "PostgreSQL could not parse the connection string."),
               (r"does not support SSL|certificate|SSL error", "The encrypted database connection could not be established."),
-              (r"psql: command not found", "The GitHub runner could not find the PostgreSQL client."),
               (r"The hosted database is missing the existing AMC Trainer schema", "The hosted database is missing the existing AMC Trainer schema."),
               (r"The learning release schema is incomplete", "The expected learning schema is incomplete after migration."),
           ]
@@ -126,9 +147,8 @@ jobs:
                   message = f"PostgreSQL rejected {path} at line {line} (SQLSTATE {state})."
               else:
                   message = "The database connection or migration failed without a recognized diagnostic."
-          print("::error title=Learning database migration::" + message)
+          fail(message, "migration")
           PY
-          exit 1
 
   deploy:
     needs: [check, learning-database]
